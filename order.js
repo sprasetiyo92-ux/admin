@@ -110,3 +110,21 @@ function uraianOrder(o) {
   const isi = o.lepas ? 'lepas kunci' : (o.include || '').replace(/^M/, 'm');
   return ['Sewa', o.unit.replace(/\s+[A-Z]{1,2} ?\d{1,4} ?[A-Z]{0,3}$/, '') || 'mobil', o.rute.split('\n').join(', '), 'tanggal', tanggalOrder(o)].filter(Boolean).join(' ') + (isi ? ' (' + isi + ')' : '');
 }
+
+// Tebak kolom jadwal dari tulisan unit: nomor polisi dulu, lalu huruf belakangnya, lalu jenis mobil. Kalau ragu, kosong.
+function cocokUnit(teks, daftar) {
+  const JENIS = [['venturer', /ventur/], ['reborn', /reborn/], ['zenix', /zenix/], ['premio', /premio/], ['hiace', /hiace|commuter/], ['fwd', /fwd/], ['alphard', /alphard/], ['xl7', /xl ?7/], ['avanza', /avanza/], ['brio', /brio/]];
+  const urai = s => {
+    s = String(s).toLowerCase().trim(); const j = JENIS.find(x => x[1].test(s)), no = /(?:^|\D)(\d{4})(?!\d)/.exec(s), k = s.split(/\s+/).pop();
+    return { s: s.replace(/\s+/g, ' '), jenis: j && j[0], no: no && no[1], ekor: /^[a-z]{2,3}$/.test(k) && !JENIS.some(x => x[1].test(k)) ? k : '' };
+  };
+  const a = urai(teks); if (!a.s) return '';
+  const nilai = daftar.map(n => {
+    const b = urai(n), jenisCocok = !a.jenis || !b.jenis || a.jenis === b.jenis;
+    if (a.s === b.s) return 4;
+    if (a.no && b.no) return a.no === b.no ? 3 : 0;
+    if (a.ekor && b.ekor) return a.ekor === b.ekor && jenisCocok ? 2 : 0;
+    return a.jenis && a.jenis === b.jenis && !(a.ekor && b.no) ? 1 : 0;
+  });
+  const m = Math.max(...nilai); return m && nilai.filter(x => x === m).length === 1 ? daftar[nilai.indexOf(m)] : '';
+}
