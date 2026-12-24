@@ -91,6 +91,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline-offset:-
 .aksi>:last-child:nth-child(odd){grid-column:1/-1}
 #wa~#pdf .pri{background:var(--card);border-color:var(--garis);color:inherit}
 *+.aksi{margin-top:12px}
+.pilih+.dua.spj>div:first-child>label{margin-top:16px}
 .cepat{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
 .cepat button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:84px;padding:8px 4px;font-size:15px}
 .cepat svg{color:var(--or-t)}.cepat .pri svg{color:inherit}
@@ -149,6 +150,7 @@ h1{font-size:28px}
 #info{left:auto;right:28px;bottom:28px;margin:0}
 }
 @media (max-width:899px){.belah>*+*{margin-top:14px}.belah>.kartas+*{margin-top:0}}
+@media (max-width:899px){.cepat:has(>:nth-child(4)){grid-template-columns:1fr 1fr}.cepat:has(>:nth-child(4)) button{min-height:72px}}
 @media (max-width:480px){.dua.spj{grid-template-columns:1fr}.kartu>.dua.spj:first-child>div:nth-child(2)>label{margin-top:16px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 [hidden]{display:none!important}
@@ -176,7 +178,8 @@ h1{font-size:28px}
 <div id="info" role="status" hidden></div>
 <datalist id="dcust"></datalist><datalist id="ddriver"></datalist>
 <script src="jspdf.min.js"></script>
-<script src="dokumen.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="dokumen.js?v=5"></script>
+<script src="order.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

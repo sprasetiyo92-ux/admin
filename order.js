@@ -1,0 +1,112 @@
+// Membaca teks "FORMAT ORDER GANTENGNYAJATIM" dari WhatsApp menjadi isian order
+const LABEL_ORDER = {
+  tamu: 'penyewa namapenyewa nama tamu namatamu customer pemesan', wa: 'nohp hp nomorhp nowa wa nomorwa whatsapp nohppenyewa notelp telp telepon kontak',
+  tanggal: 'tanggal tgl tanggalsewa tanggalorder', jam: 'standby jam jamjemput jamstandby jamstandbye standbye pukul', unit: 'unit mobil armada jenisunit kendaraan', driver: 'driver sopir supir',
+  lokasi: 'penjemputan jemput lokasi lokasipenjemputan lokasijemput titikjemput alamatjemput alamatpenjemputan', rute: 'tujuan rute destinasi', bayar: 'payment pembayaran bayar',
+  catatan: 'catatan note notes keterangan', durasi: 'durasi lamasewa lama', agen: 'agen agent', harga: 'harga tarif total biaya', dp: 'dp uangmuka', include: 'include termasuk', exclude: 'exclude tidaktermasuk belumtermasuk'
+};
+const KUNCI_ORDER = {}; Object.keys(LABEL_ORDER).forEach(k => LABEL_ORDER[k].split(' ').forEach(x => { KUNCI_ORDER[x] = k; }));
+const SINGKATAN = /^(PT|CV|RS|RSUD|UB|UM|UMM|UIN|UNISMA|SMA|SMK|SMP|SD|TK|SPBU|BBM|WIB|DP|KA|T\d|[A-Z]?\d\S*)$/;
+const kapital = s => s !== s.toUpperCase();
+// HURUF BESAR SEMUA dirapikan; tulisan biasa dibiarkan
+const rapiNama = s => kapital(s) ? s : s.replace(/[A-Z0-9][A-Z0-9']*/g, w => SINGKATAN.test(w) ? w : w[0] + w.slice(1).toLowerCase());
+const rapiKalimat = s => { s = kapital(s) ? s : s.split(/(\s+)/).map(w => SINGKATAN.test(w) ? w : w.toLowerCase()).join(''); return s.charAt(0).toUpperCase() + s.slice(1); };
+function rapiHp(s) {
+  let n = String(s).replace(/\D/g, ''); if (!n) return '';
+  if (/^\s*\+/.test(s) && !n.startsWith('62')) return s.trim();
+  if (n[0] === '0') n = '62' + n.slice(1); else if (n[0] === '8') n = '62' + n;
+  return n.startsWith('62') ? '+62 ' + [n.slice(2, 5), n.slice(5, 9), n.slice(9)].filter(Boolean).join('-') : s.trim();
+}
+
+// "800rb", "1,2jt", "800.000", "100" (dibaca ribuan)
+const UANG = '(?:rp\\.?\\s*)?(\\d[\\d.,]*)\\s*(rb|ribu|k|jt|juta)?(?![a-z\\d])';
+function nilaiUang(a, sat) {
+  a = a.replace(/[.,]+$/, ''); sat = (sat || '').toLowerCase();
+  if (sat) return Math.round((/^\d{1,3}([.,]\d{3})+$/.test(a) ? Number(a.replace(/[.,]/g, '')) : Number(a.replace(',', '.'))) * (sat[0] === 'j' ? 1e6 : 1e3)) || 0;
+  const n = Number(a.replace(/[.,]/g, '')) || 0; return n && n < 10000 ? n * 1000 : n;
+}
+function cariUang(t, kata) { const m = new RegExp('\\b(?:' + kata + ')\\b[^\\d\\n]{0,18}?' + UANG, 'i').exec(t); return m ? { n: nilaiUang(m[1], m[2]), sisa: t.slice(m.index + m[0].length) } : null; }
+
+// Tanggal pertama dan jumlah hari: "24 - 12 - 2026", "24/12/26", "24 Desember 2026", "24 - 26 Des 2026", "24-12-2026 s/d 26-12-2026"
+function bacaTanggal(s, kini) {
+  kini = kini || hariIni(); const th0 = +kini.slice(0, 4), HR = 864e5, ms = x => Date.parse(x + 'T00:00:00Z');
+  const buat = (d, m, y) => {
+    y = y ? (+y < 100 ? 2000 + +y : +y) : 0; let iso = `${y || th0}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    if (isNaN(ms(iso)) || new Date(ms(iso)).getUTCDate() !== +d) return '';
+    if (!y && ms(iso) < ms(kini) - 180 * HR) iso = (th0 + 1) + iso.slice(4); // "2 Januari" yang ditulis bulan Desember
+    return iso;
+  };
+  const bln = w => { const i = ['jan', 'feb', 'mar', 'apr', 'mei', 'jun', 'jul', 'agu', 'sep', 'okt', 'nov', 'des'].indexOf(w.toLowerCase().slice(0, 3).replace('may', 'mei').replace('aug', 'agu').replace('oct', 'okt').replace('dec', 'des')); return i + 1; };
+  const B = '(jan|feb|mar|apr|mei|may|jun|jul|agu|aug|sep|okt|oct|nov|des|dec)[a-z]*', S = '\\s*(?:-|–|s\\/?d|sampai|hingga)\\s*'; let m, out = [];
+  if (m = new RegExp('(?<!\\d)(\\d{1,2})' + S + '(\\d{1,2})\\s*' + B + '\\.?\\s*(\\d{4}|\\d{2})?', 'i').exec(s)) out = [buat(m[1], bln(m[3]), m[4]), buat(m[2], bln(m[3]), m[4])];
+  else {
+    const re = new RegExp('(\\d{1,2})\\s*(?:' + B + '\\.?\\s*(\\d{4})?|[-/.]\\s*(\\d{1,2})(?:\\s*[-/.]\\s*(\\d{4}|\\d{2}))?)(?!\\d)', 'gi');
+    while ((m = re.exec(s)) && out.length < 2) out.push(m[2] ? buat(m[1], bln(m[2]), m[3]) : buat(m[1], m[4], m[5]));
+    // Tahun yang hanya ditulis di tanggal kedua berlaku juga untuk tanggal pertama
+    if (out[0] && out[1] && out[0] > out[1] && out[0].slice(4) <= out[1].slice(4)) out[0] = out[1].slice(0, 4) + out[0].slice(4);
+  }
+  if (!out[0]) { const x = /besok|lusa|hari ini/i.exec(s); if (x) out = [new Date(ms(kini) + { besok: 1, lusa: 2, 'hari ini': 0 }[x[0].toLowerCase()] * HR).toISOString().slice(0, 10)]; }
+  const hari = out[1] ? Math.round((ms(out[1]) - ms(out[0])) / HR) + 1 : 1;
+  return { tanggal: out[0] || '', hari: hari > 0 && hari < 60 ? hari : 1 };
+}
+
+function bacaOrder(teks, kini) {
+  const v = {}, bebas = []; let kini_ = '';
+  String(teks).replace(/[\u200e\u200f\u2060]/g, '').split(/\r?\n/).forEach(b => {
+    b = b.replace(/^\s*\[[^\]]*\d[^\]]*\]\s*[^:]{1,40}:\s*/, '').replace(/[*_~]/g, '').trim();
+    if (!b) { if (v[kini_]) kini_ = ''; return; }
+    if (/^[⸻—–\-=\s]+$/.test(b) || /^format order/i.test(b) || /^pt\.? ?gantengnyajatim/i.test(b) || /^melayani melebihi/i.test(b)) { kini_ = ''; return; }
+    const m = /^([A-Za-z][A-Za-z .\/]{0,28}?)\s*[:=]\s*(.*)$/.exec(b), k = m && KUNCI_ORDER[m[1].toLowerCase().replace(/[^a-z]/g, '')];
+    if (k && m[2] === '-') kini_ = '';
+    else if (k) { kini_ = k; v[k] = v[k] && m[2] ? v[k] + '\n' + m[2] : v[k] || m[2]; }
+    else if (kini_) v[kini_] = (v[kini_] ? v[kini_] + '\n' : '') + b;
+    else bebas.push(b);
+  });
+  const g = k => (v[k] || '').trim().replace(/^-$/, ''), satu = k => g(k).replace(/\s*\n\s*/g, ' ');
+  // Harga, DP, dan charge sering ditulis bebas di bawah format atau di pesan berikutnya
+  const uangTeks = [g('harga') && 'harga ' + g('harga'), g('dp') && 'dp ' + g('dp'), g('bayar'), g('catatan'), bebas.join('\n')].filter(Boolean).join('\n');
+  const t = bacaTanggal(satu('tanggal'), kini), dr = satu('driver'), lepas = /^(tidak|tdk|gak|ga|no|non|tanpa|lepas)\b/i.test(dr) || /lepas ?kunci|\blk\b/i.test(satu('unit'));
+  const hr = /(\d+)\s*(?:hari|h\b|d\b|day)/i.exec(satu('durasi')), hari = hr ? +hr[1] : t.hari;
+  const harga = cariUang(uangTeks, 'harga|tarif|total|biaya|deal'), dp = cariUang(uangTeks, 'dp|uang muka');
+  const per = harga && /^\s*(?:\/|per)\s*(?:hari|day)/i.test(harga.sisa);
+  const kec = /\b(?:non|exclude|exc|belum termasuk|tidak termasuk|di ?luar)\b[ :]*([^\n;]+)/i.exec(uangTeks), daftarBiaya = s => [['BBM', /bbm|bensin|solar/i], ['Tol', /\btol\b/i], ['Parkir', /parkir/i], ['Makan driver', /makan/i], ['Inap driver', /inap|penginapan/i], ['Tiket wisata', /tiket/i]].filter(x => x[1].test(s)).map(x => x[0]);
+  const susun = a => { const s = a.map((x, i) => i && x !== 'BBM' ? x.toLowerCase() : x).join(', '); return s; };
+  const kecil = kec ? daftarBiaya(kec[1].split(/\bcharg|\bovertime|\bover ?time|\binclude|\bsudah termasuk|\bdp\b|\bharga\b/i)[0]) : [];
+  let charge = '', c;
+  const kena = /[^\n;]*\b(?:charger?|overtime|over ?time)\b[^\n;]*/i.exec(uangTeks);
+  if (kena) {
+    const u = cariUang(kena[0], 'charger?|overtime|over ?time'), jm = /(?:lewat|di ?atas|setelah|melebihi)\s*(?:dari\s*)?(?:jam|pukul)\s*(\d{1,2})(?:[.:](\d{2}))?/i.exec(kena[0]);
+    if (u && u.n) charge = (jm ? 'Lewat jam ' + jm[1].padStart(2, '0') + '.' + (jm[2] || '00') + ' dikenakan charge ' : 'Overtime ') + rp(u.n) + (/^\s*(?:\/|per)\s*jam/i.test(u.sisa) ? ' per jam' : '');
+  }
+  const jam = (c = /(\d{1,2})(?:\s*[.:]\s*(\d{2}))?/.exec(satu('jam'))) ? c[1].padStart(2, '0') + '.' + (c[2] || '00') : satu('jam');
+  const namaDriver = lepas || /^(ya|iya|yes|y|pakai|dengan|ada|include|\+)\b/i.test(dr) ? '' : rapiNama(dr);
+  return {
+    tamu: rapiNama(satu('tamu')), wa: rapiHp(satu('wa')), tanggal: t.tanggal, hari, jam, lepas, nama: namaDriver,
+    unit: rapiNama(satu('unit')).replace(/\binn?ov+a\b/gi, 'Innova').replace(/\s*\(?lepas ?kunci\)?/i, '').trim(), agen: rapiNama(satu('agen')),
+    lokasi: rapiNama(g('lokasi')), rute: rapiNama(g('rute')), bayar: rapiKalimat(satu('bayar').split(/[,;]|\bdp\b/i)[0].trim()), catatan: rapiKalimat(satu('catatan')),
+    harga: harga ? harga.n * (per ? hari : 1) : 0, dp: dp ? dp.n : 0, charge,
+    include: g('include') ? satu('include') : lepas ? 'Mobil' : /all[ -]?in/i.test(uangTeks) ? 'Mobil, driver, BBM, tol, parkir' : kecil.includes('BBM') ? 'Mobil, driver' : 'Mobil, driver, BBM',
+    exclude: g('exclude') ? satu('exclude') : susun(kecil)
+  };
+}
+
+// ---------- Order menjadi SPJ, invoice, dan kuitansi ----------
+function bayarOrder(o) {
+  const sisa = o.harga - o.dp, cara = o.bayar ? ' dibayar ' + o.bayar.toLowerCase() : '';
+  if (!o.harga) return [o.dp && 'Sudah DP ' + rp(o.dp), o.bayar && 'Pembayaran ' + o.bayar.toLowerCase()].filter(Boolean).join(', ');
+  if (!o.dp) return 'Harga ' + rp(o.harga) + cara;
+  return 'Harga ' + rp(o.harga) + ', sudah DP ' + rp(o.dp) + (sisa > 0 ? ', sisa ' + rp(sisa) + cara : ', lunas');
+}
+function orderKeSpj(o) {
+  return { nama: o.nama, hp: o.hp || '', unit: o.unit, tamu: o.tamu, wa: o.wa, lokasi: o.lokasi, jam: o.jam ? 'Standby ' + o.jam + ' WIB' : '', durasi: o.hari + ' hari', agen: o.agen || 'Langsung dari tamu',
+    rute: [o.rute.split('\n').join(', ') || '-', o.catatan && 'Catatan tamu: ' + o.catatan.charAt(0).toLowerCase() + o.catatan.slice(1), bayarOrder(o), o.charge].filter(Boolean).join('\n'), include: o.include || '-', exclude: o.exclude || '-' };
+}
+function tanggalOrder(o) {
+  if (!(o.hari > 1)) return tglP(o.tanggal);
+  const z = new Date(Date.parse(o.tanggal + 'T00:00:00Z') + (o.hari - 1) * 864e5).toISOString().slice(0, 10);
+  return (z.slice(0, 7) === o.tanggal.slice(0, 7) ? +o.tanggal.slice(8) : z.slice(0, 4) === o.tanggal.slice(0, 4) ? tglP(o.tanggal).replace(/ \d{4}$/, '') : tglP(o.tanggal)) + ' - ' + tglP(z);
+}
+function uraianOrder(o) {
+  const isi = o.lepas ? 'lepas kunci' : (o.include || '').replace(/^M/, 'm');
+  return ['Sewa', o.unit.replace(/\s+[A-Z]{1,2} ?\d{1,4} ?[A-Z]{0,3}$/, '') || 'mobil', o.rute.split('\n').join(', '), 'tanggal', tanggalOrder(o)].filter(Boolean).join(' ') + (isi ? ' (' + isi + ')' : '');
+}
