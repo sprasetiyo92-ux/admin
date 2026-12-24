@@ -316,9 +316,11 @@ function layarOrder() {
   layar.aktif = 'spj'; const o = S.order;
   buka('Input order', `<div class="sempit"><div class="kartu"><label for="teks">Format order dari WhatsApp</label><textarea id="teks" style="min-height:260px" placeholder="Tempel di sini. Kalau harga dan DP ada di pesan lain, tempel juga di bawahnya."></textarea>
     <p class="galat" role="alert"></p><button class="pri lebar" id="baca">Baca order</button></div>
+    <div class="kartu"><h2>Format kosong untuk konsumen</h2><p class="ket" style="margin:0">Kirim ini ke konsumen. Setelah diisi, tempel balasannya di atas. Harga, DP, driver, dan nomor polisi diisi di langkah berikutnya.</p><div class="aksi"><button id="salinFormat">Salin format</button><button id="kirimFormat">Kirim lewat WA</button></div></div>
     ${o ? `<h2>Order terakhir</h2><div class="daftar"><button id="lanjut"><span><b>${esc(o.tamu || 'Tanpa nama')}</b><small>${esc([o.tanggal && tglP(o.tanggal), o.rute.split('\n')[0]].filter(Boolean).join(', '))}</small></span><span class="ubah">Buka</span></button></div>` : ''}</div>`, () => orderServer() ? daftarOrder() : layarSpj(hariIni()));
   if (orderServer()) { atasAksi('Daftar order', () => daftarOrder()); $('#atasAksi button').className = ''; }
   if (o) $('#lanjut').onclick = () => formOrder();
+  $('#salinFormat').onclick = () => salin(FORMAT_ORDER); $('#kirimFormat').onclick = () => open('https://wa.me/?text=' + encodeURIComponent(FORMAT_ORDER), '_blank', 'noopener');
   $('#baca').onclick = () => {
     const v = bacaOrder($('#teks').value);
     if (!v.tamu && !v.tanggal && !v.rute && !v.lokasi) { isi.querySelector('.galat').textContent = $('#teks').value.trim() ? 'Format ordernya belum terbaca. Pastikan ada baris seperti "Penyewa :" dan "Tanggal :".' : 'Tempel dulu teks ordernya.'; return; }
