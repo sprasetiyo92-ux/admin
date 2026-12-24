@@ -92,10 +92,10 @@ function bacaOrder(teks, kini) {
 
 // ---------- Order menjadi SPJ, invoice, dan kuitansi ----------
 function bayarOrder(o) {
-  const sisa = o.harga - o.dp, cara = o.bayar ? ' dibayar ' + o.bayar.toLowerCase() : '';
+  const sudah = o.dp + (o.bayaran || []).reduce((t, b) => t + b.jumlah, 0), sisa = o.harga - sudah, cara = o.bayar ? ' dibayar ' + o.bayar.toLowerCase() : '';
   if (!o.harga) return [o.dp && 'Sudah DP ' + rp(o.dp), o.bayar && 'Pembayaran ' + o.bayar.toLowerCase()].filter(Boolean).join(', ');
-  if (!o.dp) return 'Harga ' + rp(o.harga) + cara;
-  return 'Harga ' + rp(o.harga) + ', sudah DP ' + rp(o.dp) + (sisa > 0 ? ', sisa ' + rp(sisa) + cara : ', lunas');
+  if (!sudah) return 'Harga ' + rp(o.harga) + cara;
+  return 'Harga ' + rp(o.harga) + (sudah === o.dp && sisa > 0 ? ', sudah DP ' : ', sudah dibayar ') + rp(sudah) + (sisa > 0 ? ', sisa ' + rp(sisa) + cara : ', lunas');
 }
 function orderKeSpj(o) {
   return { nama: o.nama, hp: o.hp || '', unit: o.unit, tamu: o.tamu, wa: o.wa, lokasi: o.lokasi, jam: o.jam ? 'Standby ' + o.jam + ' WIB' : '', durasi: o.hari + ' hari', agen: o.agen || 'Langsung dari tamu',
