@@ -337,7 +337,7 @@ function orderDariJadwalUnit(r, x, h) {
   const sama = k => (r.hari[k] || []).some(z => !z.app && !z.oleh && !z.jenis && z.unit === x.unit && z.order.toLowerCase() === x.order.toLowerCase() && (!z.driver || !x.driver || z.driver.toLowerCase() === x.driver.toLowerCase()));
   let a = h, z = h; if (x.order) { while (sama(a - 1)) a--; while (sama(z + 1)) z++; }
   const lepas = /^(lk\b|lepas)/i.test(x.driver), o = bacaOrder(''), d = S.driver.find(y => y.nama.toLowerCase() === x.driver.toLowerCase());
-  simpanOrder({ ...o, agen: x.order, unit: x.unit, kolom: x.luar ? '-' : x.unit, lepas, include: lepas ? 'Mobil' : o.include, nama: lepas ? '' : d ? d.nama : x.driver, hp: d ? d.hp : '', tanggal: r.bulan + '-' + String(a).padStart(2, '0'), hari: z - a + 1, rid: acak(), jadi: {}, bayaran: [] });
+  simpanOrder({ ...o, agen: x.order, unit: x.unit, kolom: x.luar ? '-' : x.unit, lepas, include: lepas ? 'Mobil' : driverSaja(x) ? 'Jasa driver' : o.include, exclude: driverSaja(x) ? LUAR_DRIVER : o.exclude, nama: lepas ? '' : d ? d.nama : x.driver, hp: d ? d.hp : '', tanggal: r.bulan + '-' + String(a).padStart(2, '0'), hari: z - a + 1, rid: acak(), jadi: {}, bayaran: [] });
   formOrder();
 }
 function daftarOrder(semua) {
@@ -383,8 +383,8 @@ function formOrder() {
   const i = (k, l, p = '', x = '') => `<div><label for="o_${k}">${l}</label><input id="o_${k}" value="${esc(o[k])}" placeholder="${p}" ${x}></div>`, t = (k, l) => `<label for="o_${k}">${l}</label><textarea id="o_${k}" style="min-height:64px">${esc(o[k])}</textarea>`;
   const ada = o.jadi, sv = orderServer(); o.bayaran = o.bayaran || [];
   buka('Order ' + (o.tamu || o.agen || 'baru'), `<div class="belah"><div>
-    <div class="kartu"><h2>Driver dan unit</h2><div class="pilih d2" id="lepas" role="group" aria-label="Jenis sewa"><button type="button" data-v="" aria-pressed="${!o.lepas}">Dengan driver</button><button type="button" data-v="1" aria-pressed="${!!o.lepas}">Lepas kunci</button></div>
-      <div class="dua spj"><div id="kotakDriver"><label for="o_nama">Driver</label><input id="o_nama" list="ddriver" value="${esc(o.nama)}" placeholder="Pilih atau ketik nama" autocomplete="off"></div>${i('unit', 'Unit dan nomor polisi', 'Innova Reborn N 1234 AB')}</div><div id="infoJadwal"></div>${PILIH_UNIT}<p class="galat" role="alert"></p><button class="pri lebar" id="keSpj">${ada.spj ? 'Simpan dan perbarui SPJ' : 'Buat SPJ'}</button><div class="aksi">${ada.spj ? '<button id="lihatSpj">Lihat SPJ</button>' : ''}${sv ? '<button id="simpan"></button>' : ''}</div><div id="isian"></div></div>
+    <div class="kartu"><h2>Driver dan unit</h2><div class="pilih" id="lepas" role="group" aria-label="Jenis sewa"><button type="button" data-v="" aria-pressed="${!o.lepas && !driverSaja(o)}">Dengan driver</button><button type="button" data-v="1" aria-pressed="${!!o.lepas}">Lepas kunci</button><button type="button" data-v="d" aria-pressed="${driverSaja(o)}">Driver saja</button></div>
+      <div class="dua spj"><div id="kotakDriver"><label for="o_nama">Driver</label><input id="o_nama" list="ddriver" value="${esc(o.nama)}" placeholder="Pilih atau ketik nama" autocomplete="off"></div><div><label for="o_unit" id="lunit"></label><input id="o_unit" value="${esc(driverSaja(o) ? mobilTamu(o.unit) : o.unit)}"></div></div><div id="infoJadwal"></div>${PILIH_UNIT}<p class="galat" role="alert"></p><button class="pri lebar" id="keSpj">${ada.spj ? 'Simpan dan perbarui SPJ' : 'Buat SPJ'}</button><div class="aksi">${ada.spj ? '<button id="lihatSpj">Lihat SPJ</button>' : ''}${sv ? '<button id="simpan"></button>' : ''}</div><div id="isian"></div></div>
     <div class="kartu"><h2>Data order</h2><div class="dua spj">${i('tamu', 'Penyewa')}${i('wa', 'No HP penyewa', '+62', 'inputmode="tel"')}${i('tanggal', 'Tanggal', '', 'type="date"')}${i('hari', 'Jumlah hari', '', 'type="number" min="1" inputmode="numeric"')}${i('jam', 'Standby', '06.00')}${i('agen', 'Agen', 'Kosong kalau langsung dari tamu')}</div>
       ${t('lokasi', 'Penjemputan')}${t('rute', 'Tujuan')}${t('catatan', 'Catatan')}</div></div>
     <div><div class="kartu"><h2>Pembayaran</h2><div class="dua"><div><label for="o_harga">Harga total (Rp)</label><input id="o_harga" class="uang" value="${uang(o.harga)}"></div><div><label for="o_dp">DP (Rp)</label><input id="o_dp" class="uang" value="${uang(o.dp)}"></div></div><p class="ket" id="sisa"></p><div id="bayaran"></div>
@@ -394,7 +394,7 @@ function formOrder() {
   atasAksi('Order baru', layarOrder); $('#atasAksi button').className = '';
   const ISIAN = ['nama', 'unit', 'tamu', 'wa', 'tanggal', 'jam', 'agen', 'lokasi', 'rute', 'catatan', 'bayar', 'include', 'exclude', 'charge'];
   const ambil = () => {
-    ISIAN.forEach(k => { o[k] = $('#o_' + k).value.trim(); });
+    ISIAN.forEach(k => { o[k] = $('#o_' + k).value.trim(); }); if (nilaiPilih('#lepas') === 'd') { o.unit = (MOBIL_TAMU + ' ' + mobilTamu(o.unit)).trim(); o.kolom = '-'; }
     o.hari = Math.max(1, Math.round(Number($('#o_hari').value)) || 1); o.harga = angka($('#o_harga').value); o.dp = angka($('#o_dp').value);
     const d = S.driver.find(y => y.nama.toLowerCase() === o.nama.toLowerCase()); if (d) { o.nama = d.nama; o.hp = d.hp; } else o.hp = '';
     simpanOrder(o); isi.querySelector('.galat').textContent = ''; tampil();
@@ -416,6 +416,7 @@ const sisa = sisaOrder(o), kw = ada.kw || {};
   };
   const lanjut = () => {
     $('#kotakDriver').hidden = o.lepas; $('#keSpj').hidden = o.lepas;
+    const ds = driverSaja(o); $('#lunit').textContent = ds ? 'Mobil tamu (boleh kosong)' : 'Unit dan nomor polisi'; $('#o_unit').placeholder = ds ? 'Avanza N 1234 AB' : 'Innova Reborn N 1234 AB';
     const n = o.wa.replace(/\D/g, ''); $('#ketWa').textContent = n && (n.length < 10 || n.length > 15) ? 'Nomornya sepertinya belum lengkap.' : '';
   };
   $('#o_wa').insertAdjacentHTML('afterend', '<p class="ket" id="ketWa"></p>');
@@ -424,21 +425,26 @@ const sisa = sisaOrder(o), kw = ada.kw || {};
   const cekJadwal = async () => {
     const no = layar.no, tgl = o.tanggal, el = $('#infoJadwal');
     if (tgl && jdTgl !== tgl) { jdTgl = tgl; jd = null; try { const r = await minta('jadwal', { tanggal: tgl }); if (no !== layar.no || jdTgl !== tgl) return; jd = r; } catch (e) { if (jdTgl === tgl) jdTgl = ''; return; } }
-    isiPilihUnit(o.lepas && !sv ? null : jd && jd.unit, o.unit, o.kolom);
+    isiPilihUnit(driverSaja(o) || o.lepas && !sv ? null : jd && jd.unit, o.unit, o.kolom);
     const sama = x => x.toLowerCase() === o.nama.toLowerCase(), a = jd && !o.lepas && o.nama ? jd.jadwal.filter(x => sama(x.driver)) : [], b = jd && !o.lepas && o.nama ? jd.spj.filter(x => sama(x.nama) && !(o.jadi.spj && o.jadi.spj.id === x.id)) : [];
-    el.innerHTML = a.map(x => `<p class="ket">Jadwal ${esc(x.driver)} ${tglS(tgl)}: ${esc([x.unit, x.order].filter(Boolean).join(', '))}. ${x.unit && x.unit !== $('#kolomUnit').value ? '<button type="button" class="teks" style="min-height:32px;padding:0">Pakai unit ini</button>' : ''}</p>`).join('') + b.map(x => `<p class="ket">${esc(x.nama)} sudah punya SPJ ${tglS(tgl)}: ${esc([x.unit, x.tamu || x.agen].filter(Boolean).join(', '))}.</p>`).join('');
+    el.innerHTML = a.map(x => `<p class="ket">Jadwal ${esc(x.driver)} ${tglS(tgl)}: ${esc([x.unit, x.order].filter(Boolean).join(', '))}. ${x.unit && !driverSaja(o) && x.unit !== $('#kolomUnit').value ? '<button type="button" class="teks" style="min-height:32px;padding:0">Pakai unit ini</button>' : ''}</p>`).join('') + b.map(x => `<p class="ket">${esc(x.nama)} sudah punya SPJ ${tglS(tgl)}: ${esc([x.unit, x.tamu || x.agen].filter(Boolean).join(', '))}.</p>`).join('');
     el.querySelectorAll('button').forEach((t, n) => { t.onclick = () => { $('#o_unit').value = a.filter(x => x.unit && x.unit !== $('#kolomUnit').value)[n].unit; o.kolom = ''; ambil(); cekJadwal(); }; });
   };
   formatUang(isi);
   const akar = isi.firstElementChild; akar.addEventListener('input', e => { if (e.target.id.startsWith('o_')) simpanUbah(); }); akar.addEventListener('hitung', e => { if (e.target.id.startsWith('o_')) simpanUbah(); });
   $('#o_nama').addEventListener('change', cekJadwal); $('#o_unit').addEventListener('change', () => { o.kolom = ''; cekJadwal(); });
   $('#kolomUnit').onchange = e => { o.kolom = e.target.value; simpanOrder(o); if (sv) layar.kotor = true; }; $('#o_tanggal').addEventListener('change', cekJadwal);
-  aturPilih('#lepas', v => { o.lepas = !!v; if (o.lepas && /^Mobil, driver(, BBM)?$/.test(o.include)) $('#o_include').value = 'Mobil'; else if (!o.lepas && o.include === 'Mobil') $('#o_include').value = 'Mobil, driver, BBM'; simpanUbah(); cekJadwal(); });
+  aturPilih('#lepas', v => {
+    const dulu = driverSaja(o); o.lepas = v === '1';
+    if (dulu !== (v === 'd')) { $('#o_unit').value = ''; o.kolom = ''; }
+    if (/^(Mobil|Mobil, driver(, BBM)?|Jasa driver)?$/.test(o.include)) $('#o_include').value = v === 'd' ? 'Jasa driver' : v ? 'Mobil' : 'Mobil, driver, BBM';
+    if (v === 'd' && !o.exclude) $('#o_exclude').value = LUAR_DRIVER; else if (dulu && v !== 'd' && o.exclude === LUAR_DRIVER) $('#o_exclude').value = '';
+    simpanUbah(); cekJadwal(); });
   tampil(); cekJadwal();
   $('#keSpj').onclick = e => proses(e.target, async () => {
     ambil(); const no = layar.no;
     if (!o.tanggal) throw new Error('Tanggal belum diisi.'); if (!o.nama) throw new Error('Pilih driver dulu.'); if (!o.unit) throw new Error('Isi unitnya dulu.');
-    const d = sertaOrder({ tanggal: o.tanggal, id: o.jadi.spj ? o.jadi.spj.id : '', isi: orderKeSpj(o), jadwal: pilihanJadwal(o.hari) });
+    const d = sertaOrder({ tanggal: o.tanggal, id: o.jadi.spj ? o.jadi.spj.id : '', isi: orderKeSpj(o), jadwal: driverSaja(o) ? { unit: '-', hari: o.hari } : pilihanJadwal(o.hari) });
     d.rid = ridOrder(o, d);
     const r = await minta('spjSimpan', d); if (S.order === o) { catatOrder('spj', r.spj); terimaOrder(r.order); selesaiKirim(o); } if (no === layar.no) lihatSpj(r.spj, true, r.isian);
   });

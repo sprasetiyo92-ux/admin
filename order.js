@@ -8,11 +8,16 @@ Jam jemput :
 Lama sewa : ... hari
 Unit :
 Jumlah orang :
-Driver : Ya / Lepas kunci
+Driver : Ya / Lepas kunci / Driver saja
 Penjemputan :
 Tujuan :
 Pembayaran : Cash / Transfer
 Catatan :`;
+
+// Order driver saja: mobilnya milik tamu. Unit ditulis "Mobil tamu ..." supaya ikut terbaca di SPJ, sheet Driver, dan daftar order.
+const MOBIL_TAMU = 'Mobil tamu', LUAR_DRIVER = 'BBM, tol, parkir';
+const driverSaja = o => !o.lepas && /^mobil tamu\b/i.test(o.unit || ''), mobilTamu = u => u.replace(/^mobil tamu\b\s*/i, '');
+const POLA_SAJA = /\b(?:driver|sopir|supir)\s*(?:saja|aja|doang|only)\b|\b(?:hanya|cuma|only)\s+(?:butuh\s+|order\s+|sewa\s+|a\s+)?(?:driver|sopir|supir)\b|\btanpa\s+(?:mobil|unit)\b/i, POLA_MOBIL_TAMU = /\(?\b(?:mobil|unit|kendaraan)?\s*(?:milik\s*)?(?:sendiri|pribadi|tamu|customer|konsumen)\b\)?/i;
 
 // Membaca teks "FORMAT ORDER GANTENGNYAJATIM" dari WhatsApp menjadi isian order
 const LABEL_ORDER = {
@@ -85,7 +90,7 @@ function bacaOrder(teks, kini) {
   const g = k => (v[k] || '').trim().replace(/^-$/, ''), satu = k => g(k).replace(/\s*\n\s*/g, ' ');
   // Harga, DP, dan charge sering ditulis bebas di bawah format atau di pesan berikutnya
   const uangTeks = [g('harga') && 'harga ' + g('harga'), g('dp') && 'dp ' + g('dp'), g('bayar'), g('catatan'), bebas.join('\n')].filter(Boolean).join('\n');
-  const t = bacaTanggal(satu('tanggal'), kini), dr = satu('driver'), belumPilih = /\bya\b.*\/.*(lepas|tidak)/i.test(dr), lepas = !belumPilih && /^(tidak|tdk|gak|ga|no|non|tanpa|lepas)\b/i.test(dr) || /lepas ?kunci|self-?drive|\blk\b/i.test(satu('unit'));
+  const t = bacaTanggal(satu('tanggal'), kini), dr = satu('driver'), belumPilih = /\bya\b.*\/.*(lepas|tidak)/i.test(dr), saja = !belumPilih && (POLA_SAJA.test(dr) || POLA_SAJA.test(bebas.join('\n')) || POLA_SAJA.test(satu('unit')) || POLA_MOBIL_TAMU.test(satu('unit'))), lepas = !saja && !belumPilih && /^(tidak|tdk|gak|ga|no|non|tanpa|lepas)\b/i.test(dr) || !saja && /lepas ?kunci|self-?drive|\blk\b/i.test(satu('unit'));
   const hr = /(\d+)[\s.…]*(?:hari|h\b|d\b|day|$)/i.exec(satu('durasi')), hari = hr && +hr[1] > 0 && +hr[1] < 60 ? +hr[1] : t.hari;
   const harga = cariUang(uangTeks, 'harga|tarif|total|biaya|deal'), dp = cariUang(uangTeks, 'dp|uang muka');
   const per = harga && /^\s*(?:\/|per)\s*(?:hari|day)/i.test(harga.sisa);
@@ -101,17 +106,17 @@ function bacaOrder(teks, kini) {
   // "7 malam" menjadi 19.00, "1 siang" menjadi 13.00
   const tj = satu('jam'); let jam = tj;
   if (c = /(\d{1,2})(?:\s*[.:]\s*(\d{2}))?/.exec(tj)) { let j = +c[1]; if (j < 12 && (/sore|malam|\bpm\b/i.test(tj) || /siang/i.test(tj) && j < 5)) j += 12; jam = String(j).padStart(2, '0') + '.' + (c[2] || '00'); }
-  const bertugas = satu('bertugas'), namaDriver = lepas ? '' : bertugas ? rapiKata(bertugas) : belumPilih || /^(ya|iya|yes|y|pakai|dengan|ada|include|\+)\b/i.test(dr) ? '' : rapiNama(dr);
+  const bertugas = satu('bertugas'), namaDriver = lepas ? '' : bertugas ? rapiKata(bertugas) : belumPilih || POLA_SAJA.test(dr) || /^(ya|iya|yes|y|pakai|dengan|ada|include|\+)\b/i.test(dr) ? '' : rapiNama(dr);
   // Nomor polisi ditulis di belakang nama unit, jumlah orang masuk catatan
-  const unit = rapiKata(satu('unit')).replace(/\binn?ov+a\b/gi, 'Innova').replace(/\s*\(?(lepas ?kunci|self-?drive|dengan driver|with driver)\)?/i, '').trim(), nopol = satu('nopol').toUpperCase();
+  const mobil = rapiKata(satu('unit')).replace(/\binn?ov+a\b/gi, 'Innova').replace(/\s*\(?(lepas ?kunci|self-?drive|dengan driver|with driver)\)?/i, '').trim(), unit = saja ? (MOBIL_TAMU + ' ' + mobil.replace(POLA_SAJA, '').replace(POLA_MOBIL_TAMU, '').replace(/^[\s,:()-]+|[\s,:()-]+$/g, '').replace(/^(tidak ada|kosong)$/i, '')).trim() : mobil, nopol = satu('nopol').toUpperCase();
   const orang = satu('orang'), bayar = satu('bayar'), cat = rapiKalimat(satu('catatan'));
   return {
     tamu: rapiKata(satu('tamu')), wa: rapiHp(satu('wa')), tanggal: t.tanggal, hari, jam, lepas, nama: namaDriver,
     unit: nopol && !unit.toUpperCase().includes(nopol) ? (unit + ' ' + nopol).trim() : unit, agen: rapiNama(satu('agen')),
     lokasi: rapiNama(g('lokasi')), rute: rapiNama(g('rute')), bayar: /cash.*\/.*transfer/i.test(bayar) ? '' : rapiKalimat(bayar.split(/[,;]|\bdp\b/i)[0].trim()), catatan: [orang && (/orang|pax|people/i.test(orang) ? orang : orang + ' orang'), cat].filter(Boolean).join(', '),
     harga: harga ? harga.n * (per ? hari : 1) : 0, dp: dp ? dp.n : 0, charge,
-    include: g('include') ? satu('include') : lepas ? 'Mobil' : /all[ -]?in/i.test(uangTeks) ? 'Mobil, driver, BBM, tol, parkir' : kecil.includes('BBM') ? 'Mobil, driver' : 'Mobil, driver, BBM',
-    exclude: g('exclude') ? satu('exclude') : susun(kecil)
+    include: g('include') ? satu('include') : saja ? 'Jasa driver' : lepas ? 'Mobil' : /all[ -]?in/i.test(uangTeks) ? 'Mobil, driver, BBM, tol, parkir' : kecil.includes('BBM') ? 'Mobil, driver' : 'Mobil, driver, BBM',
+    exclude: g('exclude') ? satu('exclude') : saja && !kecil.length ? LUAR_DRIVER : susun(kecil)
   };
 }
 
@@ -132,6 +137,7 @@ function tanggalOrder(o) {
   return (z.slice(0, 7) === o.tanggal.slice(0, 7) ? +o.tanggal.slice(8) : z.slice(0, 4) === o.tanggal.slice(0, 4) ? tglP(o.tanggal).replace(/ \d{4}$/, '') : tglP(o.tanggal)) + ' - ' + tglP(z);
 }
 function uraianOrder(o) {
+  if (driverSaja(o)) return ['Jasa driver', o.rute.split('\n').join(', '), 'tanggal', tanggalOrder(o)].filter(Boolean).join(' ') + ' (mobil milik tamu)';
   const isi = o.lepas ? 'lepas kunci' : (o.include || '').replace(/^M/, 'm');
   return ['Sewa', o.unit.replace(/\s+[A-Z]{1,2} ?\d{1,4} ?[A-Z]{0,3}$/, '') || 'mobil', o.rute.split('\n').join(', '), 'tanggal', tanggalOrder(o)].filter(Boolean).join(' ') + (isi ? ' (' + isi + ')' : '');
 }
