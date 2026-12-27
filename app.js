@@ -148,7 +148,7 @@ function gambarNav() {
   document.querySelectorAll('#nav button').forEach((b, i) => { b.onclick = () => { if (bolehPindah()) m[i][2](); }; });
 }
 function menu() {
-  S.kalender = ''; layar.aktif = 'beranda'; if (!$('#nav').children.length || $('#siapa').textContent !== S.pengguna.nama) gambarNav();
+  S.kalender = S.cariBulan = ''; layar.aktif = 'beranda'; if (!$('#nav').children.length || $('#siapa').textContent !== S.pengguna.nama) gambarNav();
   const jam = +new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', hourCycle: 'h23' }).format(new Date());
   const salam = jam < 4 || jam >= 18 ? 'malam' : jam < 11 ? 'pagi' : jam < 15 ? 'siang' : 'sore';
   // Mulai sore, jadwal yang perlu disiapkan adalah jadwal besok
@@ -313,8 +313,8 @@ function layarBulan(tgl) {
 function gambarBulan(r, tgl) {
   const [y, m] = r.bulan.split('-').map(Number), n = Object.keys(r.hari).length, geser = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7, jalan = h => r.hari[h].filter(x => !x.jenis), ini = hariIni();
   const kali = (d) => { const t = new Date(Date.UTC(y, m - 1 + d, 1)).toISOString().slice(0, 7); return t === ini.slice(0, 7) ? ini : t + '-01'; };
-  isi.innerHTML = `${TAB_ORDER('tgl')}${r.catatan.map(x => `<p class="ket" style="margin:0 0 10px">${esc(x)}</p>`).join('')}<div class="belah"><div class="kartu tetap kanan"><div class="blnKepala"><button id="blnMundur" aria-label="Bulan sebelumnya"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><b>${BLN[m - 1]} ${y}</b><button id="blnMaju" aria-label="Bulan berikutnya"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
-    <div class="bln">${['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map(x => `<span>${x}</span>`).join('')}${'<i></i>'.repeat(geser)}${Array.from({ length: n }, (_, i) => `<button data-h="${i + 1}" aria-label="${i + 1} ${BLN[m - 1]}, ${jalan(i + 1).length} order">${i + 1}<small>${jalan(i + 1).length || ''}</small></button>`).join('')}</div><p class="ket">Angka kecil adalah jumlah order di tanggal itu.</p></div><div id="harian"></div></div>`;
+  isi.innerHTML = `${TAB_ORDER('tgl')}${r.catatan.map(x => `<p class="ket" style="margin:0 0 10px">${esc(x)}</p>`).join('')}<input class="cari" id="cariBulan" type="search" list="dbulan" placeholder="Cari agen, unit, atau driver" aria-label="Cari agen, unit, atau driver" autocomplete="off" value="${esc(S.cariBulan || '')}"><datalist id="dbulan">${saranBulan(r).map(x => `<option value="${esc(x)}">`).join('')}</datalist><div class="belah"><div class="kartu tetap kanan"><div class="blnKepala"><button id="blnMundur" aria-label="Bulan sebelumnya"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><b>${BLN[m - 1]} ${y}</b><button id="blnMaju" aria-label="Bulan berikutnya"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
+    <div class="bln">${['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map(x => `<span>${x}</span>`).join('')}${'<i></i>'.repeat(geser)}${Array.from({ length: n }, (_, i) => `<button data-h="${i + 1}" aria-label="${i + 1} ${BLN[m - 1]}, ${jalan(i + 1).length} order">${i + 1}<small>${jalan(i + 1).length || ''}</small></button>`).join('')}</div><p class="ket" id="ketBulan">Angka kecil adalah jumlah order di tanggal itu.</p></div><div id="harian"></div></div>`;
   aturPilih('#tab', pilihTabOrder); atasAksi('Input order', layarOrder);
   $('#blnMundur').onclick = () => layarBulan(kali(-1)); $('#blnMaju').onclick = () => layarBulan(kali(1));
   const tampil = h => {
@@ -324,12 +324,40 @@ function gambarBulan(r, tgl) {
     $('#harian').innerHTML = `<h2>${tglH(t)}</h2><p class="ket" style="margin:0 0 12px">${j.length ? j.length + ' order' : 'Belum ada order.'}</p>${j.length ? `<div class="daftar">${j.map((x, i) => `<button data-i="${i}"><span><b>${esc(x.order || 'Tanpa nama order')}</b><small>${esc([x.unit, /^(lk\b|lepas)/i.test(x.driver) ? 'lepas kunci' : x.driver || 'driver belum diisi'].filter(Boolean).join(', '))}</small></span>${status(x)}</button>`).join('')}</div>` : ''}
       ${lain.length ? `<p class="ket">${esc(lain.map(x => x.unit + ': ' + x.jenis).join(', '))}</p>` : ''}${kosong.length ? `<p class="ket">Unit kosong: ${esc(kosong.join(', '))}</p>` : ''}`;
     $('#harian').querySelectorAll('.daftar button').forEach(b => { b.onclick = () => {
-      const x = j[+b.dataset.i]; S.kalender = t;
-      if (x.app) return bukaOrder(r.order[x.app]); if (x.oleh) return kabar('Order ini dimasukkan oleh ' + x.oleh + '.');
-      orderDariJadwalUnit(r, x, h);
+      bukaIsi(j[+b.dataset.i], h);
     }; });
   };
-  document.querySelectorAll('.bln button').forEach(b => { b.onclick = () => tampil(+b.dataset.h); }); tampil(+tgl.slice(8));
+  const bukaIsi = (x, h) => {
+    S.kalender = r.bulan + '-' + String(h).padStart(2, '0');
+    if (x.app) return bukaOrder(r.order[x.app]); if (x.oleh) return kabar('Order ini dimasukkan oleh ' + x.oleh + '.');
+    orderDariJadwalUnit(r, x, h);
+  };
+  // Pencarian: siapa memakai unit apa, tanggal berapa, dan drivernya siapa
+  let pilih = +tgl.slice(8);
+  const cariPakai = () => {
+    const q = $('#cariBulan').value.trim(); S.cariBulan = q; $('.bln').hidden = $('#ketBulan').hidden = !!q; if (!q) return tampil(pilih);
+    const L = pakaiUnit(r, q), hr = L.reduce((t, x) => t + x.z - x.a + 1, 0), B = BLN[m - 1].slice(0, 3);
+    $('#harian').innerHTML = `<h2>${esc(q)}, ${BLN[m - 1]} ${y}</h2><p class="ket" style="margin:0 0 12px">${L.length ? L.length + ' pemakaian, total ' + hr + ' hari unit' : 'Tidak ada di bulan ini. Coba bulan lain dengan tombol panah.'}</p>${L.length ? `<div class="daftar">${L.map((g, i) => `<button data-i="${i}"><span><b>${esc(g.x.unit || 'Unit belum diisi')}</b><small>${esc([g.x.order || (g.x.jenis ? '' : 'Tanpa nama order'), g.x.jenis && !(g.x.order || '').toLowerCase().includes(g.x.jenis) ? g.x.jenis : '', g.x.jenis ? g.x.driver : /^(lk\b|lepas)/i.test(g.x.driver) ? 'lepas kunci' : g.x.driver ? 'driver ' + g.x.driver : 'driver belum diisi'].filter(Boolean).join(', '))}</small></span><span class="tglPakai">${g.a === g.z ? g.a : g.a + ' - ' + g.z} ${B}</span></button>`).join('')}</div>` : ''}`;
+    $('#harian').querySelectorAll('.daftar button').forEach(b => { const g = L[+b.dataset.i]; b.onclick = () => g.x.jenis ? ($('#cariBulan').value = '', pilih = g.a, cariPakai()) : bukaIsi(g.x, g.a); });
+  };
+  $('#cariBulan').oninput = cariPakai;
+  document.querySelectorAll('.bln button').forEach(b => { b.onclick = () => { pilih = +b.dataset.h; tampil(pilih); }; }); cariPakai();
+}
+// Tanggal berurutan dengan unit, order, dan driver yang sama dijadikan satu baris
+function pakaiUnit(r, q) {
+  const kata = q.toLowerCase().split(/\s+/), out = [], buka = {};
+  Object.keys(r.hari).map(Number).sort((a, b) => a - b).forEach(h => r.hari[h].forEach(x => {
+    const o = x.app && r.order[x.app], t = [x.unit, x.order, x.driver, x.jenis, o && o.tamu, o && o.agen, o && o.unit].filter(Boolean).join(' ').toLowerCase(); if (!kata.every(k => t.includes(k))) return;
+    const k = [x.unit, x.order, x.driver, x.jenis, x.app || ''].join('|').toLowerCase(), g = buka[k];
+    if (g && g.z === h - 1) g.z = h; else if (!g || g.z !== h) out.push(buka[k] = { a: h, z: h, x });
+  }));
+  return out;
+}
+// Saran pencarian: nama order dipotong di kata pertama supaya "Pdd rakum" dan "Pdd ot" ketemu lewat "PDD"
+function saranBulan(r) {
+  const n = {}, tambah = v => { v = (v || '').trim(); if (v.length > 1 && !n[v.toLowerCase()]) n[v.toLowerCase()] = v; };
+  Object.values(r.hari).flat().forEach(x => { if (!x.jenis) tambah((x.order || '').split(/[\/,]/)[0]); tambah(x.driver); }); r.unit.forEach(tambah);
+  return Object.values(n).sort((a, b) => a.localeCompare(b));
 }
 // Order yang baru ada di sheet dibuka sebagai order aplikasi, supaya harga, DP, SPJ, dan invoice bisa dilengkapi.
 // Tanggal berurutan dengan unit dan order yang sama dihitung sebagai satu sewa.
