@@ -214,7 +214,7 @@ async function pdfSpj(v) {
 
 // ---------- Tagihan agen ----------
 const urutTagihan = b => b.map((x, i) => ({ ...x, i })).sort((a, c) => a.tanggal.localeCompare(c.tanggal) || a.i - c.i);
-const periode = b => { if (!b.length) return '-'; const a = b[0].tanggal, z = b[b.length - 1].tanggal; return a === z ? tglP(a) : tglP(a) + ' - ' + tglP(z); };
+const periode = b => { b = b.filter(x => x.tanggal); if (!b.length) return '-'; const a = b[0].tanggal, z = b[b.length - 1].tanggal; return a === z ? tglP(a) : tglP(a) + ' - ' + tglP(z); };
 async function pdfTagihan(v) {
   await muatAset();
   const k = new Kertas('Rekap Tagihan ' + v.agen), b = urutTagihan(v.baris); let sisa = 0;
