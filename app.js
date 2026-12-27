@@ -402,7 +402,7 @@ function formOrder() {
   const simpanUbah = () => { ambil(); if (sv) layar.kotor = true; };
   const tampil = () => {
 const sisa = sisaOrder(o), kw = ada.kw || {};
-    $('#sisa').textContent = o.harga ? sisa < 0 ? 'Pembayaran lebih besar dari harga. Periksa lagi.' : sisa ? 'Sisa ' + rp(sisa) : 'Sudah lunas' : 'Harga belum diisi. SPJ tetap bisa dibuat.';
+    $('#sisa').textContent = o.harga ? sisa < 0 ? 'Pembayaran lebih besar dari harga. Periksa lagi.' : sisa ? 'Sisa ' + rp(sisa) : 'Sudah lunas' : driverSaja(o) ? 'Harga belum diisi. Tarif driver saja mulai ' + rp(TARIF_DRIVER * o.hari) + (o.hari > 1 ? ' untuk ' + o.hari + ' hari.' : ' per hari.') : 'Harga belum diisi. SPJ tetap bisa dibuat.';
     if ($('#simpan')) $('#simpan').textContent = o.lepas ? 'Simpan dan isi jadwal' : o.tersimpan ? 'Simpan perubahan' : 'Simpan order saja';
     if ($('#simpan')) $('#simpan').className = o.lepas ? 'pri' : '';
     const baris = (o.dp ? [{ id: 'dp', ket: o.dp === o.harga ? 'Lunas' : 'DP', jumlah: o.dp }] : []).concat(o.bayaran);

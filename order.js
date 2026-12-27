@@ -15,7 +15,7 @@ Pembayaran : Cash / Transfer
 Catatan :`;
 
 // Order driver saja: mobilnya milik tamu. Unit ditulis "Mobil tamu ..." supaya ikut terbaca di SPJ, sheet Driver, dan daftar order.
-const MOBIL_TAMU = 'Mobil tamu', LUAR_DRIVER = 'BBM, tol, parkir';
+const MOBIL_TAMU = 'Mobil tamu', LUAR_DRIVER = 'BBM, tol, parkir', TARIF_DRIVER = 200000; // tarif mulai per hari
 const driverSaja = o => !o.lepas && /^mobil tamu\b/i.test(o.unit || ''), mobilTamu = u => u.replace(/^mobil tamu\b\s*/i, '');
 const POLA_SAJA = /\b(?:driver|sopir|supir)\s*(?:saja|aja|doang|only)\b|\b(?:hanya|cuma|only)\s+(?:butuh\s+|order\s+|sewa\s+|a\s+)?(?:driver|sopir|supir)\b|\btanpa\s+(?:mobil|unit)\b/i, POLA_MOBIL_TAMU = /\(?\b(?:mobil|unit|kendaraan)?\s*(?:milik\s*)?(?:sendiri|pribadi|tamu|customer|konsumen)\b\)?/i;
 
