@@ -51,6 +51,17 @@ function nilaiUang(a, sat) {
 }
 function cariUang(t, kata) { const m = new RegExp('\\b(?:' + kata + ')\\b[^\\d\\n]{0,18}?' + UANG, 'i').exec(t); return m ? { n: nilaiUang(m[1], m[2]), sisa: t.slice(m.index + m[0].length) } : null; }
 
+// Tanggal sewa sebuah order: o.tgl berisi daftar tanggal kalau tidak berurutan
+const geserTgl = (t, n) => new Date(Date.parse(t + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const hariOrder = o => o.tgl ? o.tgl.split(',') : o.tanggal ? Array.from({ length: Math.max(1, o.hari || 1) }, (_, i) => geserTgl(o.tanggal, i)) : [];
+const berurutan = L => L.every((t, i) => !i || t === geserTgl(L[i - 1], 1));
+const isiTanggal = L => ({ tanggal: L[0] || '', hari: Math.max(1, L.length), tgl: L.length > 1 && !berurutan(L) ? L.join(',') : '' });
+// "1, 3, dan 4 Januari 2027" atau "30 Desember 2026, 2 Januari 2027"
+function teksTgl(L) {
+  const B = []; L.forEach(t => { const k = t.slice(0, 7), g = B[B.length - 1]; g && g.k === k ? g.d.push(+t.slice(8)) : B.push({ k, t, d: [+t.slice(8)] }); });
+  return B.map(g => (g.d.length > 1 ? g.d.slice(0, -1).join(', ') + (g.d.length > 2 ? ', dan ' : ' dan ') + g.d[g.d.length - 1] : g.d[0]) + tglP(g.t).replace(/^\d+/, '')).join(', ');
+}
+
 // Tanggal pertama dan jumlah hari: "24 - 12 - 2026", "24/12/26", "24 Desember 2026", "24 - 26 Des 2026", "24-12-2026 s/d 26-12-2026"
 function bacaTanggal(s, kini) {
   kini = kini || hariIni(); const th0 = +kini.slice(0, 4), HR = 864e5, ms = x => Date.parse(x + 'T00:00:00Z');
@@ -62,6 +73,16 @@ function bacaTanggal(s, kini) {
   };
   const bln = w => { const i = ['jan', 'feb', 'mar', 'apr', 'mei', 'jun', 'jul', 'agu', 'sep', 'okt', 'nov', 'des'].indexOf(w.toLowerCase().slice(0, 3).replace('may', 'mei').replace('aug', 'agu').replace('oct', 'okt').replace('dec', 'des')); return i + 1; };
   const B = '(jan|feb|mar|apr|mei|may|jun|jul|agu|aug|sep|okt|oct|nov|des|dec)[a-z]*', S = '\\s*(?:-|–|s\\/?d|sampai|hingga)\\s*'; let m, out = [];
+  // Daftar tanggal: "1, 3, 4 Januari", "1, 3 & 4/1/2027", "28-30 Des dan 2 Jan 2027"
+  const P = '\\s*(?:,\\s*(?:dan|and|&)?|&|\\+|\\bdan\\b|\\band\\b)\\s*', N = '\\d{1,2}(?:\\s*-\\s*\\d{1,2})?';
+  if (new RegExp('\\d(?:\\s*' + B + '\\.?\\s*(?:\\d{4})?|\\s*/\\s*\\d{1,2}(?:/\\d{2,4})?)?' + P + '\\d', 'i').test(s)) {
+    const re = new RegExp('(?<![\\d/])(' + N + '(?:' + P + N + ')*)\\s*(?:' + B + '\\.?(?:\\s*(\\d{4}))?|/\\s*(\\d{1,2})(?:\\s*/\\s*(\\d{4}|\\d{2}))?)(?!\\d)', 'gi'), G = [];
+    while (m = re.exec(s)) G.push({ d: m[1], b: m[2] ? bln(m[2]) : +m[4], y: m[3] || m[5] });
+    // Tahun yang hanya ditulis di belakang berlaku juga untuk bulan sebelumnya
+    for (let i = G.length - 2; i >= 0; i--) if (!G[i].y && G[i + 1].y) { const y = +G[i + 1].y; G[i].y = String((y < 100 ? 2000 + y : y) - (G[i].b > G[i + 1].b ? 1 : 0)); }
+    const L = [...new Set(G.flatMap(g => g.d.split(/[^\d\s-]+|\s+(?=\d+\s*$)/).flatMap(x => { const k = (x.match(/\d+/g) || []).map(Number); return k.length === 2 && k[1] > k[0] ? Array.from({ length: k[1] - k[0] + 1 }, (_, i) => k[0] + i) : k; }).map(d => buat(d, g.b, g.y))))].filter(Boolean).sort();
+    if (L.length > 1 && L.length < 32) return isiTanggal(L);
+  }
   if (m = new RegExp('(?<!\\d)(\\d{1,2})' + S + '(\\d{1,2})\\s*' + B + '\\.?\\s*(\\d{4}|\\d{2})?', 'i').exec(s)) out = [buat(m[1], bln(m[3]), m[4]), buat(m[2], bln(m[3]), m[4])];
   else {
     const re = new RegExp('(\\d{1,2})\\s*(?:' + B + '\\.?\\s*(\\d{4})?|[-/.]\\s*(\\d{1,2})(?:\\s*[-/.]\\s*(\\d{4}|\\d{2}))?)(?!\\d)', 'gi');
@@ -71,7 +92,7 @@ function bacaTanggal(s, kini) {
   }
   if (!out[0]) { const x = /besok|lusa|hari ini/i.exec(s); if (x) out = [new Date(ms(kini) + { besok: 1, lusa: 2, 'hari ini': 0 }[x[0].toLowerCase()] * HR).toISOString().slice(0, 10)]; }
   const hari = out[1] ? Math.round((ms(out[1]) - ms(out[0])) / HR) + 1 : 1;
-  return { tanggal: out[0] || '', hari: hari > 0 && hari < 60 ? hari : 1 };
+  return { tanggal: out[0] || '', hari: hari > 0 && hari < 60 ? hari : 1, tgl: '' };
 }
 
 function bacaOrder(teks, kini) {
@@ -91,7 +112,7 @@ function bacaOrder(teks, kini) {
   // Harga, DP, dan charge sering ditulis bebas di bawah format atau di pesan berikutnya
   const uangTeks = [g('harga') && 'harga ' + g('harga'), g('dp') && 'dp ' + g('dp'), g('bayar'), g('catatan'), bebas.join('\n')].filter(Boolean).join('\n');
   const t = bacaTanggal(satu('tanggal'), kini), dr = satu('driver'), belumPilih = /\bya\b.*\/.*(lepas|tidak)/i.test(dr), saja = !belumPilih && (POLA_SAJA.test(dr) || POLA_SAJA.test(bebas.join('\n')) || POLA_SAJA.test(satu('unit')) || POLA_MOBIL_TAMU.test(satu('unit'))), lepas = !saja && !belumPilih && /^(tidak|tdk|gak|ga|no|non|tanpa|lepas)\b/i.test(dr) || !saja && /lepas ?kunci|self-?drive|\blk\b/i.test(satu('unit'));
-  const hr = /(\d+)[\s.…]*(?:hari|h\b|d\b|day|$)/i.exec(satu('durasi')), hari = hr && +hr[1] > 0 && +hr[1] < 60 ? +hr[1] : t.hari;
+  const hr = /(\d+)[\s.…]*(?:hari|h\b|d\b|day|$)/i.exec(satu('durasi')), hari = t.tgl ? t.hari : hr && +hr[1] > 0 && +hr[1] < 60 ? +hr[1] : t.hari;
   const harga = cariUang(uangTeks, 'harga|tarif|total|biaya|deal'), dp = cariUang(uangTeks, 'dp|uang muka');
   const per = harga && /^\s*(?:\/|per)\s*(?:hari|day)/i.test(harga.sisa);
   const kec = /\b(?:non|exclude|exc|belum termasuk|tidak termasuk|di ?luar)\b[ :]*([^\n;]+)/i.exec(uangTeks), daftarBiaya = s => [['BBM', /bbm|bensin|solar/i], ['Tol', /\btol\b/i], ['Parkir', /parkir/i], ['Makan driver', /makan/i], ['Inap driver', /inap|penginapan/i], ['Tiket wisata', /tiket/i]].filter(x => x[1].test(s)).map(x => x[0]);
@@ -111,7 +132,7 @@ function bacaOrder(teks, kini) {
   const mobil = rapiKata(satu('unit')).replace(/\binn?ov+a\b/gi, 'Innova').replace(/\s*\(?(lepas ?kunci|self-?drive|dengan driver|with driver)\)?/i, '').trim(), unit = saja ? (MOBIL_TAMU + ' ' + mobil.replace(POLA_SAJA, '').replace(POLA_MOBIL_TAMU, '').replace(/^[\s,:()-]+|[\s,:()-]+$/g, '').replace(/^(tidak ada|kosong)$/i, '')).trim() : mobil, nopol = satu('nopol').toUpperCase();
   const orang = satu('orang'), bayar = satu('bayar'), cat = rapiKalimat(satu('catatan'));
   return {
-    tamu: rapiKata(satu('tamu')), wa: rapiHp(satu('wa')), tanggal: t.tanggal, hari, jam, lepas, nama: namaDriver,
+    tamu: rapiKata(satu('tamu')), wa: rapiHp(satu('wa')), tanggal: t.tanggal, hari, tgl: t.tgl, jam, lepas, nama: namaDriver,
     unit: nopol && !unit.toUpperCase().includes(nopol) ? (unit + ' ' + nopol).trim() : unit, agen: rapiNama(satu('agen')),
     lokasi: rapiNama(g('lokasi')), rute: rapiNama(g('rute')), bayar: /cash.*\/.*transfer/i.test(bayar) ? '' : rapiKalimat(bayar.split(/[,;]|\bdp\b/i)[0].trim()), catatan: [orang && (/orang|pax|people/i.test(orang) ? orang : orang + ' orang'), cat].filter(Boolean).join(', '),
     harga: harga ? harga.n * (per ? hari : 1) : 0, dp: dp ? dp.n : 0, charge,
@@ -128,10 +149,11 @@ function bayarOrder(o) {
   return 'Harga ' + rp(o.harga) + (sudah === o.dp && sisa > 0 ? ', sudah DP ' : ', sudah dibayar ') + rp(sudah) + (sisa > 0 ? ', sisa ' + rp(sisa) + cara : ', lunas');
 }
 function orderKeSpj(o) {
-  return { nama: o.nama, hp: o.hp || '', unit: o.unit, tamu: o.tamu, wa: o.wa, lokasi: o.lokasi, jam: o.jam ? 'Standby ' + o.jam + ' WIB' : '', durasi: o.hari + ' hari', agen: o.agen || 'Langsung dari tamu',
+  return { nama: o.nama, hp: o.hp || '', unit: o.unit, tamu: o.tamu, wa: o.wa, lokasi: o.lokasi, jam: o.jam ? 'Standby ' + o.jam + ' WIB' : '', durasi: o.hari + ' hari' + (o.tgl ? ' (' + tanggalOrder(o) + ')' : ''), agen: o.agen || 'Langsung dari tamu',
     rute: [o.rute.split('\n').join(', ') || '-', o.catatan && 'Catatan tamu: ' + o.catatan.charAt(0).toLowerCase() + o.catatan.slice(1), bayarOrder(o), o.charge].filter(Boolean).join('\n'), include: o.include || '-', exclude: o.exclude || '-' };
 }
 function tanggalOrder(o) {
+  if (o.tgl) return teksTgl(hariOrder(o));
   if (!(o.hari > 1)) return tglP(o.tanggal);
   const z = new Date(Date.parse(o.tanggal + 'T00:00:00Z') + (o.hari - 1) * 864e5).toISOString().slice(0, 10);
   return (z.slice(0, 7) === o.tanggal.slice(0, 7) ? +o.tanggal.slice(8) : z.slice(0, 4) === o.tanggal.slice(0, 4) ? tglP(o.tanggal).replace(/ \d{4}$/, '') : tglP(o.tanggal)) + ' - ' + tglP(z);
