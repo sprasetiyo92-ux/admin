@@ -154,9 +154,9 @@ function menu() {
   // Mulai sore, jadwal yang perlu disiapkan adalah jadwal besok
   const besok = jam >= 15, tgl = besok ? new Date(Date.parse(hariIni() + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10) : hariIni();
   const blok = (k, judul, tombol) => boleh(k === 'order' ? 'spj' : k) ? `<section class="kartu" id="b_${k}"><div class="kepalaKartu"><h2>${judul}</h2><button class="teks">${tombol}</button></div><div class="isiBlok"><p class="ket" style="margin:0">Memuat...</p></div></section>` : '';
-  const kiri = blok('invoice', 'Invoice terakhir', 'Lihat semua'), kanan = (orderServer() ? blok('order', 'Order belum lunas', 'Lihat semua') : '') + blok('spj', 'Jadwal ' + (besok ? 'besok' : 'hari ini') + ', ' + tglS(tgl), S.versi >= 7 ? 'Per tanggal' : 'Buka jadwal') + blok('tagihan', 'Sisa tagihan agen', 'Buka tagihan');
+  const ready = S.versi >= 7 && boleh('spj'), kiri = (ready ? blok('order', 'Mobil ready', 'Per tanggal').replace('b_order', 'b_ready') : '') + blok('spj', 'Jadwal ' + (besok ? 'besok' : 'hari ini') + ', ' + tglS(tgl), 'Buka SPJ'), kanan = (orderServer() ? blok('order', 'Order belum lunas', 'Lihat semua') : '') + blok('tagihan', 'Sisa tagihan agen', 'Lihat semua') + blok('invoice', 'Invoice terakhir', 'Lihat semua');
   buka('Selamat ' + salam + ', ' + S.pengguna.nama, `<div class="cepat">${[['order', 'Input order', layarOrder], ['invoice', 'Buat invoice', formInvoice], ['kuitansi', 'Buat kuitansi', pilihInvoice], ['spj', 'Buat SPJ', () => layarSpj(tgl)]].filter(x => boleh(x[0] === 'order' ? 'spj' : x[0])).map((x, i) => `<button ${i ? '' : 'class="pri"'} data-k="${x[0]}">${ikon(x[0])}${x[1]}</button>`).join('')}</div>
-    <div class="${kiri && kanan ? 'belah awal' : ''}">${kiri ? `<div>${kiri}</div>` : ''}<div>${kanan}</div></div><button class="lebar" id="keluarHp">Keluar</button>`);
+    <div class="${kiri && kanan ? 'belah awal' : ''}">${kiri ? `<div>${kiri}</div>` : ''}${kanan ? `<div>${kanan}</div>` : ''}</div><button class="lebar" id="keluarHp">Keluar</button>`);
   const klik = { order: () => layarOrder(), invoice: () => formInvoice(), kuitansi: pilihInvoice, spj: () => layarSpj(tgl) };
   isi.querySelectorAll('.cepat button').forEach(b => { b.onclick = klik[b.dataset.k]; }); $('#keluarHp').onclick = keluar;
   const no = layar.no, isiBlok = async (k, ambil, daftar, baris, buka1, lanjut, kosong) => {
@@ -167,10 +167,30 @@ function menu() {
       el.querySelectorAll('button').forEach(b => { b.onclick = () => buka1(d[+b.dataset.i]); });
     } catch (e) { if (no === layar.no) el.innerHTML = `<p class="ket" style="margin:0">${esc(e.message)}</p>`; }
   };
-  isiBlok('invoice', () => minta('invoiceDaftar'), r => { isiCustomer(r.invoice); return r.invoice.slice(0, 7); }, barisInvoice, x => lihatInvoice(x), daftarInvoice, 'Belum ada invoice.');
-  isiBlok('order', () => minta('orderDaftar'), r => belumLunas(r.order).slice(0, 5), barisOrder, bukaOrder, () => daftarOrder(), 'Semua order sudah lunas.');
-  isiBlok('spj', () => minta('jadwal', { tanggal: tgl }), r => r.jadwal.map(x => ({ ...x, spj: r.spj.find(y => y.nama.toLowerCase() === x.driver.toLowerCase()) })), barisJadwal, x => x.spj ? lihatSpj(x.spj) : formSpj(dariJadwal(x, tgl)), () => S.versi >= 7 ? layarBulan(tgl) : layarSpj(tgl), 'Belum ada jadwal di sheet.');
-  isiBlok('tagihan', () => minta('tagihan'), r => r.agen, x => `<span><b>${esc(x.agen)}</b></span><em>${rp(x.sisa)}</em>`, lihatAgen, layarTagihan, 'Belum ada agen.');
+  isiBlok('invoice', () => minta('invoiceDaftar'), r => { isiCustomer(r.invoice); return r.invoice.slice(0, 4); }, barisInvoice, x => lihatInvoice(x), daftarInvoice, 'Belum ada invoice.');
+  isiBlok('order', () => minta('orderDaftar'), r => belumLunas(r.order).slice(0, 4), barisOrder, bukaOrder, () => daftarOrder(), 'Semua order sudah lunas.');
+  isiBlok('spj', () => minta('jadwal', { tanggal: tgl }), r => r.jadwal.map(x => ({ ...x, spj: r.spj.find(y => y.nama.toLowerCase() === x.driver.toLowerCase()) })), barisJadwal, x => x.spj ? lihatSpj(x.spj) : formSpj(dariJadwal(x, tgl)), () => layarSpj(tgl), 'Belum ada jadwal di sheet.');
+  if (ready) mobilReady();
+  isiBlok('tagihan', () => minta('tagihan'), r => r.agen.filter(x => x.sisa > 0).sort((a, b) => b.sisa - a.sisa).slice(0, 4), x => `<span><b>${esc(x.agen)}</b></span><em>${rp(x.sisa)}</em>`, lihatAgen, layarTagihan, 'Tidak ada tagihan agen.');
+}
+// Beranda: unit yang kosong selama 7 hari ke depan. Ketuk unit = input order untuk unit dan tanggal itu.
+async function mobilReady() {
+  const no = layar.no, box = $('#b_ready'), el = box.querySelector('.isiBlok'), D = Array.from({ length: 7 }, (_, i) => tambahHari(hariIni(), i)), B = [...new Set(D.map(x => x.slice(0, 7)))]; let pilih = D[0];
+  box.querySelector('.kepalaKartu button').onclick = () => layarBulan(pilih);
+  let R; try { R = await Promise.all(B.map((b, i) => minta('orderBulan', { bulan: b }).catch(e => { if (i) return null; throw e; }))); } catch (e) { if (no === layar.no) el.innerHTML = `<p class="ket" style="margin:0">${esc(e.message)}</p>`; return; }
+  if (no !== layar.no) return;
+  // null = jadwal bulan itu belum ada di sheet atau gagal dimuat
+  const kosong = D.map(t => { const r = R[B.indexOf(t.slice(0, 7))]; return r && r.unit.length ? r.unit.filter(u => !r.hari[+t.slice(8)].some(z => pakaiKolom(r, z, u))) : null; });
+  const gambar = () => {
+    const h = D.indexOf(pilih), K = kosong[h], r = R[B.indexOf(pilih.slice(0, 7))];
+    const sampai = u => { let i = h; while (kosong[i + 1] && kosong[i + 1].includes(u)) i++; if (i > h) return 'sampai ' + tglS(D[i]);
+      const b = D[i + 1], q = b && R[B.indexOf(b.slice(0, 7))]; return !b || !q || !q.unit.includes(u) ? tglS(D[h]) : tglS(D[h]) + ' saja'; };
+    el.innerHTML = `<div class="pekan" role="group" aria-label="Tanggal">${D.map((t, i) => `<button data-t="${t}" aria-pressed="${t === pilih}" aria-label="${tglH(t)}, ${kosong[i] ? kosong[i].length + ' mobil ready' : 'jadwal belum ada'}"><span>${['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'][new Date(t + 'T00:00:00Z').getUTCDay()]}</span>${+t.slice(8)}<small>${kosong[i] ? kosong[i].length : '-'}</small></button>`).join('')}</div>
+      <p class="ket">${K ? `<b>${h ? tglH(pilih) : 'Hari ini'}:</b> ${K.length} ready, ${r.unit.length - K.length} terpakai.` : 'Jadwal unit ' + BLN[+pilih.slice(5, 7) - 1] + ' belum ada di sheet.'}</p>${K && K.length ? `<div class="ready">${K.map(u => `<button data-u="${esc(u)}"><b>${esc(u)}</b><small>${sampai(u)}</small></button>`).join('')}</div>` : ''}`;
+    el.querySelectorAll('.pekan button').forEach(b => { b.onclick = () => { pilih = b.dataset.t; gambar(); el.querySelector('[aria-pressed=true]').focus({ preventScroll: true }); }; });
+    el.querySelectorAll('.ready button').forEach(b => { b.onclick = () => layarOrder(pilih, '', b.dataset.u); });
+  };
+  gambar();
 }
 const barisJadwal = x => `<span><b>${esc(x.driver)}</b><small>${esc([x.unit, x.order].filter(Boolean).join(', '))}</small></span>${x.spj ? '<span class="ada">SPJ sudah ada</span>' : ''}`;
 function dariJadwal(x, tgl) { const d = S.driver.find(y => y.nama.toLowerCase() === x.driver.toLowerCase()); return { tanggal: tgl, nama: x.driver, hp: d ? d.hp : '', unit: x.unit, agen: x.order, exclude: '-' }; }
@@ -409,13 +429,13 @@ function pilihTanggal(idTgl, idHari, awal, ubah) {
   gambar(); return { list: () => L };
 }
 // Dua cara: isi singkat (cukup nama dan tanggal, sisanya menyusul) atau tempel format order dari WA
-function layarOrder(tgl, cara) {
+function layarOrder(tgl, cara, mobil) {
   S.kalender = ''; layar.aktif = 'spj'; const o = S.order, sv = orderServer(), wa = !sv || cara === 'wa';
   buka('Input order', `<div class="sempit">${sv ? `<div class="pilih d2 tab" id="cara" role="group" aria-label="Cara input"><button data-v="" aria-pressed="${!wa}">Isi singkat</button><button data-v="wa" aria-pressed="${wa}">Tempel dari WA</button></div>` : ''}<div id="isiCara"></div>
     ${o ? `<h2>Order terakhir</h2><div class="daftar"><button id="lanjut"><span><b>${esc(o.tamu || o.agen || 'Tanpa nama')}</b><small>${esc([o.tanggal && tglP(o.tanggal), o.rute.split('\n')[0]].filter(Boolean).join(', '))}</small></span><span class="ubah">Buka</span></button></div>` : ''}</div>`, () => sv ? daftarOrder() : layarSpj(hariIni()));
   if (sv) { atasAksi('Daftar order', () => pilihTabOrder(S.versi >= 7 ? 'tgl' : '')); $('#atasAksi button').className = ''; $('#cara').onclick = e => { const b = e.target.closest('button'); if (b && b.getAttribute('aria-pressed') !== 'true' && bolehPindah()) layarOrder(tgl, b.dataset.v); }; }
   if (o) $('#lanjut').onclick = () => { if (bolehPindah()) formOrder(); };
-  wa ? tempelOrder() : orderSingkat(tgl);
+  wa ? tempelOrder() : orderSingkat(tgl, mobil);
 }
 function tempelOrder() {
   $('#isiCara').innerHTML = `<div class="kartu"><label for="teks">Format order dari WhatsApp</label><textarea id="teks" style="min-height:260px" placeholder="Tempel di sini. Kalau harga dan DP ada di pesan lain, tempel juga di bawahnya."></textarea>
@@ -431,7 +451,7 @@ function tempelOrder() {
   };
 }
 const TANPA_NAMA = 'Tamu belum diisi';
-function orderSingkat(tgl) {
+function orderSingkat(tgl, mobil) {
   $('#isiCara').innerHTML = `<form class="kartu"><div class="dua"><div><label for="q_tgl" style="margin-top:0">Tanggal</label><input id="q_tgl" type="date" value="${tgl || ''}"></div><div><label for="q_hari" style="margin-top:0">Jumlah hari</label><input id="q_hari" type="number" min="1" max="31" inputmode="numeric" value="1"></div></div>
     <label id="lq">Jenis sewa</label><div class="pilih" id="q_jenis" role="group" aria-labelledby="lq"><button type="button" data-v="" aria-pressed="true">Dengan driver</button><button type="button" data-v="1" aria-pressed="false">Lepas kunci</button><button type="button" data-v="d" aria-pressed="false">Driver saja</button></div>
     <label for="q_unit" id="lunit"></label><input id="q_unit" autocomplete="off"><div id="q_kosong"></div><div id="q_dr"><label for="q_driver">Driver (boleh kosong)</label><input id="q_driver" list="ddriver" placeholder="Pilih atau ketik nama" autocomplete="off"><div id="q_drinfo"></div></div>
@@ -471,6 +491,7 @@ function orderSingkat(tgl) {
     const r = await minta('orderSimpan', d); simpanOrder(o); terimaOrder(r.order); selesaiKirim(o); if (no !== layar.no) return;
     layar.kotor = false; const g = (r.isian || []).filter(x => !x.ok); kabar(g.length ? 'Order tersimpan. ' + g[0].teks : 'Order tersimpan.'); S.versi >= 7 ? layarBulan(o.tanggal) : daftarOrder();
   }); };
+  if (mobil) $('#q_unit').value = mobil;
   cekUnit();
 }
 // Pilihan kolom di sheet jadwal unit (server VERSI 4). Tanpa daftar unit dari server, pilihan ini tidak tampil.
@@ -628,10 +649,14 @@ function formSpj(v) {
 }
 function lihatSpj(v, baru, isian) {
   layar.aktif = 'spj';
-  const teks = teksSpj(v), hp = String(v.hp || '').replace(/\D/g, '').replace(/^0/, '62');
-  buka('SPJ ' + v.nama, `<div class="belah"><div class="kartas"></div><div>${hp ? '<button class="pri lebar" id="wa" style="margin:0">Kirim WA ke driver</button>' : ''}<div class="aksi"><button id="salin">Salin teks</button><button id="ubah">Ubah</button></div>${tombolPdf}${isian && isian.length ? `<div class="kartu" style="margin-top:14px"><h2>Pengisian sheet</h2>${isian.map(x => `<p class="ket ${x.ok ? '' : 'bad'}">${esc(x.teks)}</p>`).join('')}</div>` : ''}<div class="kartu" style="margin-top:14px"><pre>${esc(teks)}</pre></div></div></div>`, kembaliOrder('spj', v.id) || (() => layarSpj(v.tanggal)));
+  const bisaHapus = S.versi >= 10 && v.id && (boleh('tagihan') || v.oleh === S.pengguna.nama), dariOrder = kembaliOrder('spj', v.id), teks = teksSpj(v), hp = String(v.hp || '').replace(/\D/g, '').replace(/^0/, '62');
+  buka('SPJ ' + v.nama, `<div class="belah"><div class="kartas"></div><div>${hp ? '<button class="pri lebar" id="wa" style="margin:0">Kirim WA ke driver</button>' : ''}<div class="aksi"><button id="salin">Salin teks</button><button id="ubah">Ubah</button></div>${tombolPdf}${isian && isian.length ? `<div class="kartu" style="margin-top:14px"><h2>Pengisian sheet</h2>${isian.map(x => `<p class="ket ${x.ok ? '' : 'bad'}">${esc(x.teks)}</p>`).join('')}</div>` : ''}<div class="kartu" style="margin-top:14px"><pre>${esc(teks)}</pre></div>${bisaHapus ? '<button class="teks bad" id="hapusSpj" style="margin-top:8px">Hapus SPJ ini</button>' : ''}</div></div>`, kembaliOrder('spj', v.id) || (() => layarSpj(v.tanggal)));
   if (hp) $('#wa').onclick = () => open('https://wa.me/' + hp + '?text=' + encodeURIComponent(teks), '_blank');
   $('#salin').onclick = () => salin(teks); $('#ubah').onclick = () => formSpj(v);
+  if (bisaHapus) $('#hapusSpj').onclick = e => { if (confirm(`Hapus SPJ ${v.nama}, ${tglP(v.tanggal)}? ${dariOrder ? 'Ordernya tetap ada. Kalau ordernya juga batal, pakai "Batalkan order" di halaman order.' : 'Jadwal unit dan Driver yang diisi dari SPJ ini dikosongkan lagi. Kalau SPJ ini dibuat dari order, ordernya tetap ada.'}`)) proses(e.target, async () => {
+    const no = layar.no, r = await minta('spjHapus', { id: v.id, rid: 'hapus_' + v.id }); if (r.order) terimaOrder(r.order); if (no !== layar.no) return;
+    dariOrder ? dariOrder() : layarSpj(v.tanggal); kabar('SPJ dihapus.' + (r.beda ? ' Sebagian jadwal sudah diubah di sheet, jadi dibiarkan. Periksa sheet-nya.' : r.tetapAda && !dariOrder ? ' Ordernya tetap ada di daftar order.' : ''));
+  }, 'Menghapus...'); };
   siapkanPdf(() => pdfSpj(v), 'SPJ-' + v.tanggal + '-' + namaBerkas(v.nama) + '.pdf', baru);
 }
 
