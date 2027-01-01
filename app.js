@@ -649,7 +649,7 @@ function formSpj(v) {
 }
 function lihatSpj(v, baru, isian) {
   layar.aktif = 'spj';
-  const bisaHapus = S.versi >= 10 && v.id && (boleh('tagihan') || v.oleh === S.pengguna.nama), dariOrder = kembaliOrder('spj', v.id), teks = teksSpj(v), hp = String(v.hp || '').replace(/\D/g, '').replace(/^0/, '62');
+  const bisaHapus = S.versi >= 10 && v.id && (boleh('tagihan') || boleh('order') || v.oleh === S.pengguna.nama), dariOrder = kembaliOrder('spj', v.id), teks = teksSpj(v), hp = String(v.hp || '').replace(/\D/g, '').replace(/^0/, '62');
   buka('SPJ ' + v.nama, `<div class="belah"><div class="kartas"></div><div>${hp ? '<button class="pri lebar" id="wa" style="margin:0">Kirim WA ke driver</button>' : ''}<div class="aksi"><button id="salin">Salin teks</button><button id="ubah">Ubah</button></div>${tombolPdf}${isian && isian.length ? `<div class="kartu" style="margin-top:14px"><h2>Pengisian sheet</h2>${isian.map(x => `<p class="ket ${x.ok ? '' : 'bad'}">${esc(x.teks)}</p>`).join('')}</div>` : ''}<div class="kartu" style="margin-top:14px"><pre>${esc(teks)}</pre></div>${bisaHapus ? '<button class="teks bad" id="hapusSpj" style="margin-top:8px">Hapus SPJ ini</button>' : ''}</div></div>`, kembaliOrder('spj', v.id) || (() => layarSpj(v.tanggal)));
   if (hp) $('#wa').onclick = () => open('https://wa.me/' + hp + '?text=' + encodeURIComponent(teks), '_blank');
   $('#salin').onclick = () => salin(teks); $('#ubah').onclick = () => formSpj(v);
