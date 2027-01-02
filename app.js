@@ -154,7 +154,7 @@ function menu() {
   // Mulai sore, jadwal yang perlu disiapkan adalah jadwal besok
   const besok = jam >= 15, tgl = besok ? new Date(Date.parse(hariIni() + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10) : hariIni();
   const blok = (k, judul, tombol) => boleh(k === 'order' ? 'spj' : k) ? `<section class="kartu" id="b_${k}"><div class="kepalaKartu"><h2>${judul}</h2><button class="teks">${tombol}</button></div><div class="isiBlok"><p class="ket" style="margin:0">Memuat...</p></div></section>` : '';
-  const ready = S.versi >= 7 && boleh('spj'), kiri = (ready ? blok('order', 'Mobil ready', 'Per tanggal').replace('b_order', 'b_ready') : '') + blok('spj', 'Jadwal ' + (besok ? 'besok' : 'hari ini') + ', ' + tglS(tgl), 'Buka SPJ'), kanan = (orderServer() ? blok('order', 'Order belum lunas', 'Lihat semua') : '') + blok('tagihan', 'Sisa tagihan agen', 'Lihat semua') + blok('invoice', 'Invoice terakhir', 'Lihat semua');
+  const pantau = S.versi >= 12 && boleh('buku'), ready = S.versi >= 7 && boleh('spj'), kiri = (ready ? blok('order', 'Mobil ready', 'Per tanggal').replace('b_order', 'b_ready') : '') + blok('spj', 'Jadwal ' + (besok ? 'besok' : 'hari ini') + ', ' + tglS(tgl), 'Buka SPJ') + (pantau ? blok('spj', 'SPJ dari admin lain', 'Lihat semua').replace('b_spj', 'b_pantau') : ''), kanan = (orderServer() ? blok('order', 'Order belum lunas', 'Lihat semua') : '') + blok('tagihan', 'Sisa tagihan agen', 'Lihat semua') + blok('invoice', 'Invoice terakhir', 'Lihat semua');
   buka('Selamat ' + salam + ', ' + S.pengguna.nama, `<div class="cepat">${[['order', 'Input order', layarOrder], ['invoice', 'Buat invoice', formInvoice], ['kuitansi', 'Buat kuitansi', pilihInvoice], ['spj', 'Buat SPJ', () => layarSpj(tgl)]].filter(x => boleh(x[0] === 'order' ? 'spj' : x[0])).map((x, i) => `<button ${i ? '' : 'class="pri"'} data-k="${x[0]}">${ikon(x[0])}${x[1]}</button>`).join('')}</div>
     <div class="${kiri && kanan ? 'belah awal' : ''}">${kiri ? `<div>${kiri}</div>` : ''}${kanan ? `<div>${kanan}</div>` : ''}</div><button class="lebar" id="keluarHp">Keluar</button>`);
   const klik = { order: () => layarOrder(), invoice: () => formInvoice(), kuitansi: pilihInvoice, spj: () => layarSpj(tgl) };
@@ -171,7 +171,33 @@ function menu() {
   isiBlok('order', () => minta('orderDaftar'), r => belumLunas(r.order).slice(0, 4), barisOrder, bukaOrder, () => daftarOrder(), 'Semua order sudah lunas.');
   isiBlok('spj', () => minta('jadwal', { tanggal: tgl }), r => r.jadwal.map(x => ({ ...x, spj: r.spj.find(y => y.nama.toLowerCase() === x.driver.toLowerCase()) })), barisJadwal, x => x.spj ? lihatSpj(x.spj) : formSpj(dariJadwal(x, tgl)), () => layarSpj(tgl), 'Belum ada jadwal di sheet.');
   if (ready) mobilReady();
+  if (pantau) isiBlok('pantau', () => minta('spjKegiatan'), r => tandaiBaru(r.kegiatan).slice(0, 4), barisKegiatan, x => bukaKegiatan(x, menu), () => layarKegiatan(), 'Belum ada.');
   isiBlok('tagihan', () => minta('tagihan'), r => r.agen.filter(x => x.sisa > 0).sort((a, b) => b.sisa - a.sisa).slice(0, 4), x => `<span><b>${esc(x.agen)}</b></span><em>${rp(x.sisa)}</em>`, lihatAgen, layarTagihan, 'Tidak ada tagihan agen.');
+}
+// ---------- SPJ yang dibuat, diubah, atau dihapus admin lain (hanya Pras, server VERSI 12) ----------
+// "Baru" = belum pernah tampil di perangkat ini sebelum aplikasi dibuka sekarang
+function tandaiBaru(L) {
+  if (S.lihatSpj == null) S.lihatSpj = simpanan.get('gj_lihat_spj') || '';
+  if (L[0]) simpanan.set('gj_lihat_spj', L[0].waktu);
+  return L.map(x => ({ ...x, baru: !!S.lihatSpj && x.waktu > S.lihatSpj }));
+}
+const APA_SPJ = { Buat: 'membuat', Ubah: 'mengubah', Hapus: 'menghapus' };
+const waktuSingkat = w => { const t = w.slice(0, 10); return (t === hariIni() ? 'Hari ini' : t === tambahHari(hariIni(), -1) ? 'Kemarin' : tglS(t)) + ' ' + w.slice(11).replace(':', '.'); };
+const barisKegiatan = x => `<span><b>${esc(x.oleh)} ${APA_SPJ[x.apa]} SPJ ${esc(x.nama)}</b><small>${esc([x.unit, 'jalan ' + tglS(x.tanggal)].filter(Boolean).join(', '))}</small></span><span class="kapan">${x.baru ? '<b>Baru</b>' : ''}${esc(waktuSingkat(x.waktu))}</span>`;
+function bukaKegiatan(x, kembali) {
+  if (!x.spj) return kabar(x.apa === 'Hapus' ? 'SPJ ini sudah dihapus.' : 'SPJ ini sudah diubah atau dihapus. Lihat catatan yang lebih baru.');
+  lihatSpj(x.spj); layar.kembali = kembali; $('#kembali').hidden = false;
+}
+function layarKegiatan(siapa = '') {
+  layar.aktif = 'spj';
+  muat('SPJ dari admin lain', menu, () => minta('spjKegiatan'), r => {
+    const L = tandaiBaru(r.kegiatan), N = [...new Set(L.map(x => x.oleh))].sort();
+    isi.innerHTML = `${N.length > 1 ? `<div class="keping" id="siapaSpj" role="group" aria-label="Nama admin" style="margin:0 0 14px">${['', ...N].map(n => `<button data-v="${esc(n)}" aria-pressed="${n === siapa}">${esc(n || 'Semua')}</button>`).join('')}</div>` : ''}<input class="cari" id="cari" type="search" placeholder="Cari driver, unit, atau tamu" aria-label="Cari SPJ"><div id="hasil"></div>
+      <label class="centang" style="margin-top:14px"><input type="checkbox" id="kabarEmail" ${r.email ? 'checked' : ''}>Kirim email ke saya setiap ada SPJ dari admin lain</label>`;
+    const gambar = cari(L, barisKegiatan, x => bukaKegiatan(x, () => layarKegiatan(siapa)), x => !siapa || x.oleh === siapa);
+    if (N.length > 1) aturPilih('#siapaSpj', v => { siapa = v; gambar(); });
+    $('#kabarEmail').onchange = async e => { const c = e.target, v = c.checked; c.disabled = true; try { await minta('spjKabar', { nyala: v, rid: acak() }); kabar(v ? 'Email dinyalakan.' : 'Email dimatikan.'); } catch (x) { c.checked = !v; kabar(x.message); } finally { c.disabled = false; } };
+  });
 }
 // Beranda: unit yang kosong selama 7 hari ke depan. Ketuk unit = input order untuk unit dan tanggal itu.
 async function mobilReady() {
@@ -620,7 +646,7 @@ function layarSpj(tgl) {
   muat('Surat Perintah Jalan', menu, () => minta('jadwal', { tanggal: tgl }), r => {
     isi.innerHTML = `<div style="max-width:260px"><label for="tgl" style="margin-top:0">Tanggal jalan</label><input id="tgl" type="date" value="${tgl}"></div>
       <h2>Jadwal ${tglH(tgl)}</h2>${r.catatan.map(x => `<p class="ket" style="margin:0 0 10px">${esc(x)}</p>`).join('')}<div id="hasil"></div><button class="teks" id="isiSendiri">Isi SPJ sendiri</button>
-      ${r.spj.length ? `<h2>SPJ yang sudah dibuat</h2><div class="daftar" id="ada">${r.spj.map((x, i) => `<button data-i="${i}"><span><b>${esc(x.nama)}</b><small>${esc([x.unit, x.agen].filter(Boolean).join(', '))}</small></span></button>`).join('')}</div>` : ''}`;
+      ${r.spj.length ? `<h2>SPJ yang sudah dibuat</h2><div class="daftar" id="ada">${r.spj.map((x, i) => `<button data-i="${i}"><span><b>${esc(x.nama)}</b><small>${esc([x.unit, x.agen].filter(Boolean).join(', '))}</small></span>${x.oleh ? `<span class="kapan">oleh ${esc(x.oleh)}</span>` : ''}</button>`).join('')}</div>` : ''}`;
     atasAksi('Input order', () => layarOrder());
     $('#isiSendiri').onclick = () => formSpj({ tanggal: tgl, exclude: '-' });
     $('#tgl').onchange = e => { if (e.target.value) layarSpj(e.target.value); };
