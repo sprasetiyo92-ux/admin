@@ -154,7 +154,7 @@ function menu() {
   // Mulai sore, jadwal yang perlu disiapkan adalah jadwal besok
   const besok = jam >= 15, tgl = besok ? new Date(Date.parse(hariIni() + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10) : hariIni();
   const blok = (k, judul, tombol) => boleh(k === 'order' ? 'spj' : k) ? `<section class="kartu" id="b_${k}"><div class="kepalaKartu"><h2>${judul}</h2><button class="teks">${tombol}</button></div><div class="isiBlok"><p class="ket" style="margin:0">Memuat...</p></div></section>` : '';
-  const pantau = S.versi >= 12 && boleh('buku'), ready = S.versi >= 7 && boleh('spj'), kiri = (ready ? blok('order', 'Mobil ready', 'Per tanggal').replace('b_order', 'b_ready') : '') + blok('spj', 'Jadwal ' + (besok ? 'besok' : 'hari ini') + ', ' + tglS(tgl), 'Buka SPJ') + (pantau ? blok('spj', 'SPJ dari admin lain', 'Lihat semua').replace('b_spj', 'b_pantau') : ''), kanan = (orderServer() ? blok('order', 'Order belum lunas', 'Lihat semua') : '') + blok('tagihan', 'Sisa tagihan agen', 'Lihat semua') + blok('invoice', 'Invoice terakhir', 'Lihat semua');
+  const pantau = S.versi >= 13 && boleh('buku'), ready = S.versi >= 7 && boleh('spj'), kiri = (ready ? blok('order', 'Mobil ready', 'Per tanggal').replace('b_order', 'b_ready') : '') + blok('spj', 'Jadwal ' + (besok ? 'besok' : 'hari ini') + ', ' + tglS(tgl), 'Buka SPJ'), kanan = (pantau ? blok('spj', 'Perubahan dari admin lain', 'Lihat semua').replace('b_spj', 'b_pantau') : '') + (orderServer() ? blok('order', 'Order belum lunas', 'Lihat semua') : '') + blok('tagihan', 'Sisa tagihan agen', 'Lihat semua') + blok('invoice', 'Invoice terakhir', 'Lihat semua');
   buka('Selamat ' + salam + ', ' + S.pengguna.nama, `<div class="cepat">${[['order', 'Input order', layarOrder], ['invoice', 'Buat invoice', formInvoice], ['kuitansi', 'Buat kuitansi', pilihInvoice], ['spj', 'Buat SPJ', () => layarSpj(tgl)]].filter(x => boleh(x[0] === 'order' ? 'spj' : x[0])).map((x, i) => `<button ${i ? '' : 'class="pri"'} data-k="${x[0]}">${ikon(x[0])}${x[1]}</button>`).join('')}</div>
     <div class="${kiri && kanan ? 'belah awal' : ''}">${kiri ? `<div>${kiri}</div>` : ''}${kanan ? `<div>${kanan}</div>` : ''}</div><button class="lebar" id="keluarHp">Keluar</button>`);
   const klik = { order: () => layarOrder(), invoice: () => formInvoice(), kuitansi: pilihInvoice, spj: () => layarSpj(tgl) };
@@ -171,32 +171,39 @@ function menu() {
   isiBlok('order', () => minta('orderDaftar'), r => belumLunas(r.order).slice(0, 4), barisOrder, bukaOrder, () => daftarOrder(), 'Semua order sudah lunas.');
   isiBlok('spj', () => minta('jadwal', { tanggal: tgl }), r => r.jadwal.map(x => ({ ...x, spj: r.spj.find(y => y.nama.toLowerCase() === x.driver.toLowerCase()) })), barisJadwal, x => x.spj ? lihatSpj(x.spj) : formSpj(dariJadwal(x, tgl)), () => layarSpj(tgl), 'Belum ada jadwal di sheet.');
   if (ready) mobilReady();
-  if (pantau) isiBlok('pantau', () => minta('spjKegiatan'), r => tandaiBaru(r.kegiatan).slice(0, 4), barisKegiatan, x => bukaKegiatan(x, menu), () => layarKegiatan(), 'Belum ada.');
+  if (pantau) isiBlok('pantau', () => minta('kegiatan'), r => tandaiBaru(r.kegiatan).slice(0, 4), barisKegiatan, x => bukaKegiatan(x, menu), () => layarKegiatan(), 'Belum ada.');
   isiBlok('tagihan', () => minta('tagihan'), r => r.agen.filter(x => x.sisa > 0).sort((a, b) => b.sisa - a.sisa).slice(0, 4), x => `<span><b>${esc(x.agen)}</b></span><em>${rp(x.sisa)}</em>`, lihatAgen, layarTagihan, 'Tidak ada tagihan agen.');
 }
-// ---------- SPJ yang dibuat, diubah, atau dihapus admin lain (hanya Pras, server VERSI 12) ----------
+// ---------- Perubahan dari admin lain (hanya Pras, server VERSI 13) ----------
 // "Baru" = belum pernah tampil di perangkat ini sebelum aplikasi dibuka sekarang
 function tandaiBaru(L) {
-  if (S.lihatSpj == null) S.lihatSpj = simpanan.get('gj_lihat_spj') || '';
-  if (L[0]) simpanan.set('gj_lihat_spj', L[0].waktu);
-  return L.map(x => ({ ...x, baru: !!S.lihatSpj && x.waktu > S.lihatSpj }));
+  if (S.lihatPantau == null) S.lihatPantau = simpanan.get('gj_lihat_pantau') || '';
+  if (L[0]) simpanan.set('gj_lihat_pantau', L[0].waktu);
+  return L.map(x => ({ ...x, baru: !!S.lihatPantau && x.waktu > S.lihatPantau }));
 }
-const APA_SPJ = { Buat: 'membuat', Ubah: 'mengubah', Hapus: 'menghapus' };
 const waktuSingkat = w => { const t = w.slice(0, 10); return (t === hariIni() ? 'Hari ini' : t === tambahHari(hariIni(), -1) ? 'Kemarin' : tglS(t)) + ' ' + w.slice(11).replace(':', '.'); };
-const barisKegiatan = x => `<span><b>${esc(x.oleh)} ${APA_SPJ[x.apa]} SPJ ${esc(x.nama)}</b><small>${esc([x.unit, 'jalan ' + tglS(x.tanggal)].filter(Boolean).join(', '))}</small></span><span class="kapan">${x.baru ? '<b>Baru</b>' : ''}${esc(waktuSingkat(x.waktu))}</span>`;
+const barisKegiatan = x => `<span><b>${esc(x.oleh)}: ${esc(x.apa.charAt(0).toLowerCase() + x.apa.slice(1))}</b><small>${esc(x.teks)}</small></span><span class="kapan">${x.baru ? '<b>Baru</b>' : ''}${esc(waktuSingkat(x.waktu))}</span>`;
 function bukaKegiatan(x, kembali) {
-  if (!x.spj) return kabar(x.apa === 'Hapus' ? 'SPJ ini sudah dihapus.' : 'SPJ ini sudah diubah atau dihapus. Lihat catatan yang lebih baru.');
-  lihatSpj(x.spj); layar.kembali = kembali; $('#kembali').hidden = false;
+  const pulang = () => { layar.kembali = kembali; $('#kembali').hidden = false; }, hilang = () => { kembali(); kabar('Data ini sudah dihapus atau diubah. Lihat catatan yang lebih baru.'); };
+  const ke = (judul, aksi, cari, tampil) => muat(judul, kembali, () => minta(aksi), r => { const v = cari(r); if (!v) return hilang(); tampil(v); pulang(); });
+  if (/^Hapus (SPJ|driver)|^Batalkan/.test(x.apa)) return kabar('Sudah dihapus, jadi tidak ada yang bisa dibuka.');
+  if (x.spj) { lihatSpj(x.spj); return pulang(); }
+  if (/invoice$/.test(x.apa)) return ke(x.kunci, 'invoiceDaftar', r => r.invoice.find(y => y.no === x.kunci), v => lihatInvoice(v));
+  if (/kuitansi$/.test(x.apa)) return ke(x.kunci, 'kuitansiDaftar', r => r.kuitansi.find(y => y.no === x.kunci), v => lihatKuitansi(v));
+  if (/agen$|tagihan$/i.test(x.apa) || x.apa === 'Agen baru') return ke(x.kunci, 'tagihan', r => r.agen.find(y => y.agen === x.kunci), lihatAgen);
+  if (/order/i.test(x.apa) && x.acuan) return ke('Order', 'orderDaftar', r => r.order.find(y => y.id === x.acuan), bukaOrder);
+  if (/driver$/.test(x.apa)) { layarDriver(); return; }
+  kabar('Data ini tidak bisa dibuka dari sini. Kemungkinan sudah diubah atau dihapus.');
 }
 function layarKegiatan(siapa = '') {
-  layar.aktif = 'spj';
-  muat('SPJ dari admin lain', menu, () => minta('spjKegiatan'), r => {
-    const L = tandaiBaru(r.kegiatan), N = [...new Set(L.map(x => x.oleh))].sort();
-    isi.innerHTML = `${N.length > 1 ? `<div class="keping" id="siapaSpj" role="group" aria-label="Nama admin" style="margin:0 0 14px">${['', ...N].map(n => `<button data-v="${esc(n)}" aria-pressed="${n === siapa}">${esc(n || 'Semua')}</button>`).join('')}</div>` : ''}<input class="cari" id="cari" type="search" placeholder="Cari driver, unit, atau tamu" aria-label="Cari SPJ"><div id="hasil"></div>
-      <label class="centang" style="margin-top:14px"><input type="checkbox" id="kabarEmail" ${r.email ? 'checked' : ''}>Kirim email ke saya setiap ada SPJ dari admin lain</label>`;
+  layar.aktif = 'beranda';
+  muat('Perubahan dari admin lain', menu, () => minta('kegiatan'), r => {
+    $('#kembali').hidden = false; const L = tandaiBaru(r.kegiatan), N = [...new Set(L.map(x => x.oleh))].sort();
+    isi.innerHTML = `${N.length > 1 ? `<div class="keping" id="siapa2" role="group" aria-label="Nama admin" style="margin:0 0 14px">${['', ...N].map(n => `<button data-v="${esc(n)}" aria-pressed="${n === siapa}">${esc(n || 'Semua')}</button>`).join('')}</div>` : ''}<input class="cari" id="cari" type="search" placeholder="Cari, misalnya tagihan, SPJ, atau nama tamu" aria-label="Cari perubahan"><div id="hasil"></div>
+      <label class="centang" style="margin-top:14px"><input type="checkbox" id="kabarEmail" ${r.email ? 'checked' : ''}>Kirim email ke saya setiap ada perubahan dari admin lain</label>`;
     const gambar = cari(L, barisKegiatan, x => bukaKegiatan(x, () => layarKegiatan(siapa)), x => !siapa || x.oleh === siapa);
-    if (N.length > 1) aturPilih('#siapaSpj', v => { siapa = v; gambar(); });
-    $('#kabarEmail').onchange = async e => { const c = e.target, v = c.checked; c.disabled = true; try { await minta('spjKabar', { nyala: v, rid: acak() }); kabar(v ? 'Email dinyalakan.' : 'Email dimatikan.'); } catch (x) { c.checked = !v; kabar(x.message); } finally { c.disabled = false; } };
+    if (N.length > 1) aturPilih('#siapa2', v => { siapa = v; gambar(); });
+    $('#kabarEmail').onchange = async e => { const c = e.target, v = c.checked; c.disabled = true; try { await minta('kabarEmail', { nyala: v, rid: acak() }); kabar(v ? 'Email dinyalakan.' : 'Email dimatikan.'); } catch (x) { c.checked = !v; kabar(x.message); } finally { c.disabled = false; } };
   });
 }
 // Beranda: unit yang kosong selama 7 hari ke depan. Ketuk unit = input order untuk unit dan tanggal itu.
