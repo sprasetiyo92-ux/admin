@@ -153,33 +153,31 @@ function menu() {
   const salam = jam < 4 || jam >= 18 ? 'malam' : jam < 11 ? 'pagi' : jam < 15 ? 'siang' : 'sore';
   // Mulai sore, jadwal yang perlu disiapkan adalah jadwal besok
   const besok = jam >= 15, tgl = besok ? new Date(Date.parse(hariIni() + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10) : hariIni();
-  const blok = (k, judul, tombol) => boleh(k === 'order' ? 'spj' : k) ? `<section class="kartu" id="b_${k}"><div class="kepalaKartu"><h2>${judul}</h2><button class="teks">${tombol}</button></div><div class="isiBlok"><p class="ket" style="margin:0">Memuat...</p></div></section>` : '';
-  const pantau = S.versi >= 13 && boleh('buku'), ready = S.versi >= 7 && boleh('spj'), kiri = (ready ? blok('order', 'Mobil ready', 'Per tanggal').replace('b_order', 'b_ready') : '') + blok('spj', 'Jadwal ' + (besok ? 'besok' : 'hari ini') + ', ' + tglS(tgl), 'Buka SPJ'), kanan = (pantau ? blok('spj', 'Perubahan dari admin lain', 'Lihat semua').replace('b_spj', 'b_pantau') : '') + (orderServer() ? blok('order', 'Order belum lunas', 'Lihat semua') : '') + blok('tagihan', 'Sisa tagihan agen', 'Lihat semua') + blok('invoice', 'Invoice terakhir', 'Lihat semua');
-  buka('Selamat ' + salam + ', ' + S.pengguna.nama, `<div class="cepat">${[['order', 'Input order', layarOrder], ['invoice', 'Buat invoice', formInvoice], ['kuitansi', 'Buat kuitansi', pilihInvoice], ['spj', 'Buat SPJ', () => layarSpj(tgl)]].filter(x => boleh(x[0] === 'order' ? 'spj' : x[0])).map((x, i) => `<button ${i ? '' : 'class="pri"'} data-k="${x[0]}">${ikon(x[0])}${x[1]}</button>`).join('')}</div>
-    <div class="${kiri && kanan ? 'belah awal' : ''}">${kiri ? `<div>${kiri}</div>` : ''}${kanan ? `<div>${kanan}</div>` : ''}</div><button class="lebar" id="keluarHp">Keluar</button>`);
-  const klik = { order: () => layarOrder(), invoice: () => formInvoice(), kuitansi: pilihInvoice, spj: () => layarSpj(tgl) };
-  isi.querySelectorAll('.cepat button').forEach(b => { b.onclick = klik[b.dataset.k]; }); $('#keluarHp').onclick = keluar;
-  const no = layar.no, isiBlok = async (k, ambil, daftar, baris, buka1, lanjut, kosong) => {
-    if (!$('#b_' + k)) return; $('#b_' + k + ' .kepalaKartu button').onclick = lanjut; const el = $('#b_' + k + ' .isiBlok');
-    try {
-      const d = daftar(await ambil()); if (no !== layar.no) return;
-      el.innerHTML = d.length ? `<div class="daftar">${d.map((x, i) => `<button data-i="${i}">${baris(x)}</button>`).join('')}</div>` : `<p class="ket" style="margin:0">${kosong}</p>`;
-      el.querySelectorAll('button').forEach(b => { b.onclick = () => buka1(d[+b.dataset.i]); });
-    } catch (e) { if (no === layar.no) el.innerHTML = `<p class="ket" style="margin:0">${esc(e.message)}</p>`; }
-  };
-  isiBlok('invoice', () => minta('invoiceDaftar'), r => { isiCustomer(r.invoice); return r.invoice.slice(0, 4); }, barisInvoice, x => lihatInvoice(x), daftarInvoice, 'Belum ada invoice.');
-  isiBlok('order', () => minta('orderDaftar'), r => belumLunas(r.order).slice(0, 4), barisOrder, bukaOrder, () => daftarOrder(), 'Semua order sudah lunas.');
-  isiBlok('spj', () => minta('jadwal', { tanggal: tgl }), r => r.jadwal.map(x => ({ ...x, spj: r.spj.find(y => y.nama.toLowerCase() === x.driver.toLowerCase()) })), barisJadwal, x => x.spj ? lihatSpj(x.spj) : formSpj(dariJadwal(x, tgl)), () => layarSpj(tgl), 'Belum ada jadwal di sheet.');
+  const sv = boleh('spj'), ready = S.versi >= 7 && sv; S.lihatPantau = null;
+  // Satu baris per urusan: judul, keterangan singkat, ketuk untuk membuka. Kuning = perlu dilihat.
+  const baris = [
+    S.versi >= 13 && boleh('buku') && ['Perubahan dari admin lain', () => layarKegiatan(), () => minta('kegiatan').then(r => { const n = r.kegiatan.filter(x => x.waktu > dilihatPantau()).length; return [n ? n + ' baru' : 'Tidak ada yang baru', n]; })],
+    sv && ['Jadwal ' + (besok ? 'besok' : 'hari ini'), () => layarSpj(tgl), () => minta('jadwal', { tanggal: tgl }).then(r => { const n = r.jadwal.length, k = r.jadwal.filter(x => !r.spj.some(y => y.nama.toLowerCase() === x.driver.toLowerCase())).length; return [!n ? 'Belum ada' : n + ' jalan' + (k ? ', ' + k + ' belum ada SPJ' : ', SPJ lengkap'), k]; })],
+    orderServer() && ['Order belum lunas', () => daftarOrder(), () => minta('orderDaftar').then(r => { const L = belumLunas(r.order), t = L.reduce((t, x) => t + Math.max(0, sisaOrder(x)), 0); return [L.length ? L.length + ' order' + (t ? ', ' + rp(t) : '') : 'Tidak ada']; })],
+    boleh('tagihan') && ['Tagihan agen', () => layarTagihan(), () => minta('tagihan').then(r => { const t = r.agen.reduce((t, x) => t + Math.max(0, x.sisa), 0); return [t ? rp(t) : 'Tidak ada']; })]
+  ].filter(Boolean);
+  buka('Selamat ' + salam + ', ' + S.pengguna.nama, `<div class="sempit">${ready ? '<section class="kartu" id="b_ready"><div class="kepalaKartu"><h2>Mobil ready</h2><button class="teks">Per tanggal</button></div><div class="isiBlok"><p class="ket" style="margin:0">Memuat...</p></div></section>' : ''}
+    ${baris.length ? `<div class="daftar ringkas">${baris.map((x, i) => `<button data-i="${i}"><span><b>${x[0]}</b></span><span class="isiRingkas">...</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>`).join('')}</div>` : ''}<button class="lebar" id="keluarHp">Keluar</button></div>`);
+  if (sv) atasAksi('Input order', () => layarOrder()); else if (boleh('invoice')) atasAksi('Buat invoice', () => formInvoice());
+  $('#keluarHp').onclick = keluar; const no = layar.no;
+  isi.querySelectorAll('.ringkas button').forEach((b, i) => {
+    const el = b.querySelector('.isiRingkas'); b.onclick = baris[i][1];
+    baris[i][2]().then(r => { el.textContent = r[0]; el.classList.toggle('perlu', !!r[1]); }, () => { if (no === layar.no) el.textContent = 'Gagal dimuat'; });
+  });
   if (ready) mobilReady();
-  if (pantau) isiBlok('pantau', () => minta('kegiatan'), r => tandaiBaru(r.kegiatan).slice(0, 4), barisKegiatan, x => bukaKegiatan(x, menu), () => layarKegiatan(), 'Belum ada.');
-  isiBlok('tagihan', () => minta('tagihan'), r => r.agen.filter(x => x.sisa > 0).sort((a, b) => b.sisa - a.sisa).slice(0, 4), x => `<span><b>${esc(x.agen)}</b></span><em>${rp(x.sisa)}</em>`, lihatAgen, layarTagihan, 'Tidak ada tagihan agen.');
 }
 // ---------- Perubahan dari admin lain (hanya Pras, server VERSI 13) ----------
-// "Baru" = belum pernah tampil di perangkat ini sebelum aplikasi dibuka sekarang
+// "Baru" = belum pernah dibuka di perangkat ini. Kalau belum pernah sama sekali, dihitung sejak kemarin.
+const dilihatPantau = () => simpanan.get('gj_lihat_pantau') || tambahHari(hariIni(), -1);
 function tandaiBaru(L) {
-  if (S.lihatPantau == null) S.lihatPantau = simpanan.get('gj_lihat_pantau') || '';
+  if (S.lihatPantau == null) S.lihatPantau = dilihatPantau();
   if (L[0]) simpanan.set('gj_lihat_pantau', L[0].waktu);
-  return L.map(x => ({ ...x, baru: !!S.lihatPantau && x.waktu > S.lihatPantau }));
+  return L.map(x => ({ ...x, baru: x.waktu > S.lihatPantau }));
 }
 const waktuSingkat = w => { const t = w.slice(0, 10); return (t === hariIni() ? 'Hari ini' : t === tambahHari(hariIni(), -1) ? 'Kemarin' : tglS(t)) + ' ' + w.slice(11).replace(':', '.'); };
 const barisKegiatan = x => `<span><b>${esc(x.oleh)}: ${esc(x.apa.charAt(0).toLowerCase() + x.apa.slice(1))}</b><small>${esc(x.teks)}</small></span><span class="kapan">${x.baru ? '<b>Baru</b>' : ''}${esc(waktuSingkat(x.waktu))}</span>`;
@@ -199,8 +197,8 @@ function layarKegiatan(siapa = '') {
   layar.aktif = 'beranda';
   muat('Perubahan dari admin lain', menu, () => minta('kegiatan'), r => {
     $('#kembali').hidden = false; const L = tandaiBaru(r.kegiatan), N = [...new Set(L.map(x => x.oleh))].sort();
-    isi.innerHTML = `${N.length > 1 ? `<div class="keping" id="siapa2" role="group" aria-label="Nama admin" style="margin:0 0 14px">${['', ...N].map(n => `<button data-v="${esc(n)}" aria-pressed="${n === siapa}">${esc(n || 'Semua')}</button>`).join('')}</div>` : ''}<input class="cari" id="cari" type="search" placeholder="Cari, misalnya tagihan, SPJ, atau nama tamu" aria-label="Cari perubahan"><div id="hasil"></div>
-      <label class="centang" style="margin-top:14px"><input type="checkbox" id="kabarEmail" ${r.email ? 'checked' : ''}>Kirim email ke saya setiap ada perubahan dari admin lain</label>`;
+    isi.innerHTML = `<div class="sempit">${N.length > 1 ? `<div class="keping" id="siapa2" role="group" aria-label="Nama admin" style="margin:0 0 14px">${['', ...N].map(n => `<button data-v="${esc(n)}" aria-pressed="${n === siapa}">${esc(n || 'Semua')}</button>`).join('')}</div>` : ''}<div id="hasil"></div>
+      <label class="centang" style="margin-top:14px"><input type="checkbox" id="kabarEmail" ${r.email ? 'checked' : ''}>Kirim juga ke email saya</label></div>`;
     const gambar = cari(L, barisKegiatan, x => bukaKegiatan(x, () => layarKegiatan(siapa)), x => !siapa || x.oleh === siapa);
     if (N.length > 1) aturPilih('#siapa2', v => { siapa = v; gambar(); });
     $('#kabarEmail').onchange = async e => { const c = e.target, v = c.checked; c.disabled = true; try { await minta('kabarEmail', { nyala: v, rid: acak() }); kabar(v ? 'Email dinyalakan.' : 'Email dimatikan.'); } catch (x) { c.checked = !v; kabar(x.message); } finally { c.disabled = false; } };
@@ -215,11 +213,9 @@ async function mobilReady() {
   // null = jadwal bulan itu belum ada di sheet atau gagal dimuat
   const kosong = D.map(t => { const r = R[B.indexOf(t.slice(0, 7))]; return r && r.unit.length ? r.unit.filter(u => !r.hari[+t.slice(8)].some(z => pakaiKolom(r, z, u))) : null; });
   const gambar = () => {
-    const h = D.indexOf(pilih), K = kosong[h], r = R[B.indexOf(pilih.slice(0, 7))];
-    const sampai = u => { let i = h; while (kosong[i + 1] && kosong[i + 1].includes(u)) i++; if (i > h) return 'sampai ' + tglS(D[i]);
-      const b = D[i + 1], q = b && R[B.indexOf(b.slice(0, 7))]; return !b || !q || !q.unit.includes(u) ? tglS(D[h]) : tglS(D[h]) + ' saja'; };
+    const h = D.indexOf(pilih), K = kosong[h];
     el.innerHTML = `<div class="pekan" role="group" aria-label="Tanggal">${D.map((t, i) => `<button data-t="${t}" aria-pressed="${t === pilih}" aria-label="${tglH(t)}, ${kosong[i] ? kosong[i].length + ' mobil ready' : 'jadwal belum ada'}"><span>${['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'][new Date(t + 'T00:00:00Z').getUTCDay()]}</span>${+t.slice(8)}<small>${kosong[i] ? kosong[i].length : '-'}</small></button>`).join('')}</div>
-      <p class="ket">${K ? `<b>${h ? tglH(pilih) : 'Hari ini'}:</b> ${K.length} ready, ${r.unit.length - K.length} terpakai.` : 'Jadwal unit ' + BLN[+pilih.slice(5, 7) - 1] + ' belum ada di sheet.'}</p>${K && K.length ? `<div class="ready">${K.map(u => `<button data-u="${esc(u)}"><b>${esc(u)}</b><small>${sampai(u)}</small></button>`).join('')}</div>` : ''}`;
+      <p class="ket">${K ? `<b>${h ? tglH(pilih) : 'Hari ini'}:</b> ${K.length} mobil ready` : 'Jadwal unit ' + BLN[+pilih.slice(5, 7) - 1] + ' belum ada di sheet.'}</p>${K && K.length ? `<div class="keping ready">${K.map(u => `<button data-u="${esc(u)}">${esc(u)}</button>`).join('')}</div>` : ''}`;
     el.querySelectorAll('.pekan button').forEach(b => { b.onclick = () => { pilih = b.dataset.t; gambar(); el.querySelector('[aria-pressed=true]').focus({ preventScroll: true }); }; });
     el.querySelectorAll('.ready button').forEach(b => { b.onclick = () => layarOrder(pilih, '', b.dataset.u); });
   };
@@ -242,6 +238,7 @@ function daftarInvoice() {
 function formInvoice(v, salinan) {
   layar.aktif = 'invoice';
   const ubah = v && !salinan; v = v || { tanggal: hariIni(), customer: '', cc: '', ttd: '', item: [{ uraian: '', tarif: 0, qty: 1 }] };
+  if (!$('#dcust').children.length) minta('invoiceDaftar').then(r => isiCustomer(r.invoice)).catch(() => { }); // saran nama customer
   const dariOrder = v && v.order, tanya = () => dariOrder ? formOrder() : ubah ? lihatInvoice(v) : daftarInvoice(); const rid = acak();
   buka(ubah ? 'Ubah ' + v.no : 'Invoice baru', `<form class="belah"><div>
     <div class="kartu"><label for="cust">Customer (Bill To)</label><input id="cust" list="dcust" value="${esc(v.customer)}" placeholder="Nama orang atau perusahaan" autocomplete="off">
@@ -657,7 +654,7 @@ function layarSpj(tgl) {
     atasAksi('Input order', () => layarOrder());
     $('#isiSendiri').onclick = () => formSpj({ tanggal: tgl, exclude: '-' });
     $('#tgl').onchange = e => { if (e.target.value) layarSpj(e.target.value); };
-    cari(r.jadwal.map(x => ({ ...x, spj: r.spj.find(y => y.nama.toLowerCase() === x.driver.toLowerCase()) })), barisJadwal, x => formSpj(dariJadwal(x, tgl)));
+    cari(r.jadwal.map(x => ({ ...x, spj: r.spj.find(y => y.nama.toLowerCase() === x.driver.toLowerCase()) })), barisJadwal, x => x.spj ? lihatSpj(x.spj) : formSpj(dariJadwal(x, tgl)));
     isi.querySelectorAll('#ada button').forEach(b => { b.onclick = () => lihatSpj(r.spj[+b.dataset.i]); });
   });
 }

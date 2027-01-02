@@ -93,18 +93,14 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline-offset:-
 #wa~#pdf .pri{background:var(--card);border-color:var(--garis);color:inherit}
 *+.aksi{margin-top:12px}
 .pilih+.dua.spj>div:first-child>label{margin-top:16px}
-.cepat{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
-.cepat button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:84px;padding:8px 4px;font-size:15px}
-.cepat svg{color:var(--or-t)}.cepat .pri svg{color:inherit}
 #kembali svg,.blnKepala svg{display:block;margin:auto}
 .tglAcak{grid-column:1/-1}.tglAcak>.teks{padding:0;min-height:40px}.tglAcak .blnKepala{margin-top:4px}
 .centang{display:flex;align-items:center;gap:10px;font-weight:400;min-height:44px;margin:4px 0 0;cursor:pointer}.centang input{width:20px;height:20px;min-height:0;margin:0;padding:0;flex:none;accent-color:var(--or)}
 .keping{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.keping button{min-height:40px;padding:4px 12px;font-size:15px;font-weight:500}.keping [aria-pressed=true]{background:var(--or-l);border-color:var(--or);color:var(--or-t);font-weight:700}
-@media (max-width:899px){.cepat:not(:has(>:nth-child(3))){grid-template-columns:1fr 1fr}.cepat:not(:has(>:nth-child(3))) button{flex-direction:row;gap:10px;min-height:54px}}
 .kapan{color:var(--mute);font-size:13px;text-align:right;white-space:nowrap}.daftar .kapan b{color:var(--ok);font-size:13px}
 .pekan{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.pekan button{padding:6px 0;min-height:64px;font-size:17px;line-height:1.3;border-color:transparent;background:var(--bg)}.pekan span,.pekan small{display:block;font-size:12px;font-weight:500;color:var(--mute)}.pekan small{color:var(--ok);font-weight:700}
 .pekan button[aria-pressed=true]{background:var(--or-l);border-color:var(--or)}
-.ready{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:8px;margin-top:10px}.ready button{text-align:left;padding:8px 12px;min-height:56px;line-height:1.3;border-color:var(--line)}.ready b{display:block;font-weight:600;font-size:15px;overflow-wrap:anywhere}.ready small{color:var(--mute);font-weight:400;font-size:13px}
+.ringkas{margin-top:14px}.ringkas>button{min-height:60px;gap:10px}.ringkas svg{width:18px;height:18px;color:var(--mute);margin-right:-4px}.isiRingkas{color:var(--mute);font-size:15px;text-align:right}.isiRingkas.perlu{color:var(--or-t);font-weight:600}
 .tglPakai{white-space:nowrap;font-weight:600}
 .blnKepala{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}.blnKepala button{width:44px;min-height:44px;padding:0}
 .bln{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.bln span{font-size:13px;color:var(--mute);padding:4px 0}
@@ -157,15 +153,13 @@ h1{font-size:28px}
 .belah>.tetap{position:sticky;top:24px}
 .belah>.kanan{grid-column:2;grid-row:1}
 .belah.awal{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-.cepat{display:flex}.cepat button{flex-direction:row;min-height:50px;padding:0 20px;gap:10px}
 .belah>.kartu+.kartu{margin-top:0}
 .hpsaja{display:none}.kartas{display:block;min-height:560px}
 .kertas{display:block;width:100%;height:calc(100vh - 150px);min-height:560px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
-.sempit{max-width:640px}
+.sempit{max-width:640px}main:has(.sempit) .kepala{max-width:640px}
 #info{left:auto;right:28px;bottom:28px;margin:0}
 }
 @media (max-width:899px){.belah>*+*{margin-top:14px}.belah>.kartas+*{margin-top:0}}
-@media (max-width:899px){.cepat:has(>:nth-child(4)){grid-template-columns:1fr 1fr}.cepat:has(>:nth-child(4)) button{flex-direction:row;justify-content:flex-start;gap:10px;min-height:54px;padding:0 14px}}
 @media (max-width:480px){.dua.spj{grid-template-columns:1fr}.kartu>.dua.spj:first-child>div:nth-child(2)>label{margin-top:16px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 [hidden]{display:none!important}
@@ -193,8 +187,8 @@ h1{font-size:28px}
 <div id="info" role="status" hidden></div>
 <datalist id="dcust"></datalist><datalist id="ddriver"></datalist>
 <script src="jspdf.min.js"></script>
-<script src="dokumen.js?v=20"></script>
-<script src="order.js?v=20"></script>
-<script src="app.js?v=20"></script>
+<script src="dokumen.js?v=21"></script>
+<script src="order.js?v=21"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>
